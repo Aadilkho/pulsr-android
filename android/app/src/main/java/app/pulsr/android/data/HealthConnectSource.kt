@@ -39,9 +39,9 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
 
     suspend fun grantedPermissions(): Set<String> = client.permissionController.getGrantedPermissions()
 
-    /** Returns [count] days ending today, oldest first. */
-    suspend fun loadDays(count: Int, today: LocalDate = LocalDate.now(zone)): List<RawDay> = coroutineScope {
-        val first = today.minusDays((count - 1).toLong())
+    /** Returns every day from [first] to [today] inclusive, oldest first. */
+    suspend fun loadDays(first: LocalDate, today: LocalDate = LocalDate.now(zone)): List<RawDay> = coroutineScope {
+        val count = (today.toEpochDay() - first.toEpochDay() + 1).toInt()
         val start = first.atStartOfDay(zone).toInstant()
         val end = today.plusDays(1).atStartOfDay(zone).toInstant()
         val rangeStart = start.minusSeconds(18 * 3600) // previous evening, for the first night

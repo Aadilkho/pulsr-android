@@ -125,7 +125,7 @@ fun PulsrApp(vm: PulsrViewModel) {
             composable("stress") { StressScreen(s, back) }
             composable("health") { HealthScreen(s, back) }
             composable("bodyAge") { BodyAgeScreen(s, back) }
-            composable("data") { DataScreen(s, back, activity::openHealthConnect) }
+            composable("data") { DataScreen(s, back, activity::openHealthConnect, vm::reloadAll) }
             composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays) }
         }
     }

@@ -290,7 +290,7 @@ fun BodyAgeScreen(s: UiState, onBack: () -> Unit) {
 private val stampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm")
 
 @Composable
-fun DataScreen(s: UiState, onBack: () -> Unit, onOpenHealthConnect: () -> Unit) {
+fun DataScreen(s: UiState, onBack: () -> Unit, onOpenHealthConnect: () -> Unit, onReloadAll: () -> Unit) {
     DetailScaffold("Data Sources", P.strain, onBack) {
         GlassCard {
             Eyebrow("Health Connect · last 30 days")
@@ -312,6 +312,10 @@ fun DataScreen(s: UiState, onBack: () -> Unit, onOpenHealthConnect: () -> Unit) 
             StatRow("Days with heart rate", "${s.days.count { it.raw.heartRate.isNotEmpty() }}")
             StatRow("Full-history access", if (s.hasHistoryPermission) "Granted" else "Last 30 days only")
             StatRow("Load time", "${s.loadMillis / 1000.0}s")
+        }
+        GlassCard(onClick = onReloadAll) {
+            Text(if (s.isLoading) "Reloading…" else "Reload all history", color = P.strain, fontWeight = FontWeight.SemiBold)
+            Secondary("Pulsr caches older days and re-reads only the last 3 on refresh. Use this if Zepp back-filled older data.", size = 12.sp)
         }
         GlassCard(onClick = onOpenHealthConnect) {
             Text("Open Health Connect", color = P.strain, fontWeight = FontWeight.SemiBold)

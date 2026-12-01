@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 
 data class UiState(
     val days: List<DayScores> = emptyList(),
@@ -49,6 +50,7 @@ data class UiState(
 class PulsrViewModel(app: Application) : AndroidViewModel(app) {
     private val profiles = ProfileStore(app)
     private val journalStore = JournalStore(app)
+    private val cache = DayCache(java.io.File(app.filesDir, "days.bin"))
     private var rawDays: List<RawDay> = emptyList()
     private val _state = MutableStateFlow(
         UiState(
@@ -97,9 +99,23 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isLoading = true) }
             val t0 = System.currentTimeMillis()
             try {
-                rawDays = withContext(Dispatchers.IO) { src.loadDays(_state.value.historyDays) }
+                val fetched: Int
+                rawDays = withContext(Dispatchers.IO) {
+                    val today = LocalDate.now()
+                    val first = today.minusDays(_state.value.historyDays - 1L)
+                    val cached = cache.read()
+                    // Re-read the last 3 days (Zepp syncs late) plus anything not cached yet.
+                    val fresh = today.minusDays(2)
+                    val fetchFrom = generateSequence(first) { it.plusDays(1) }.takeWhile { it < fresh }
+                        .firstOrNull { it !in cached } ?: fresh
+                    val loaded = src.loadDays(fetchFrom, today)
+                    fetched = loaded.size
+                    val merged = cached.filterKeys { it >= first && it < fetchFrom } + loaded.associateBy { it.date }
+                    cache.write(merged.values)
+                    merged.values.sortedBy { it.date }
+                }
                 val ms = System.currentTimeMillis() - t0
-                Log.i("Pulsr", "Loaded ${rawDays.size} days in $ms ms; " +
+                Log.i("Pulsr", "Loaded ${rawDays.size} days ($fetched from Health Connect) in $ms ms; " +
                     "hrv=${rawDays.count { it.hrv != null }} sleep=${rawDays.count { it.sleep != null }} " +
                     "rhr=${rawDays.count { it.restingHR != null }} hrMinutes=${rawDays.sumOf { it.heartRate.size }}")
                 _state.update { it.copy(error = null, loadMillis = ms) }
@@ -145,6 +161,12 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         profiles.save(p)
         _state.update { it.copy(profile = p) }
         viewModelScope.launch { rescore() }
+    }
+
+    /** Drops the cache and re-reads the whole history from Health Connect. */
+    fun reloadAll() {
+        cache.clear()
+        load()
     }
 
     fun setHistoryDays(n: Int) {
