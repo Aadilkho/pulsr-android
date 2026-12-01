@@ -82,9 +82,17 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var lastLoad = 0L
+
+    /** On resume: re-check permissions and reload if the data is more than 10 minutes old. */
+    fun refreshIfStale() {
+        if (System.currentTimeMillis() - lastLoad > 10 * 60_000) refresh()
+    }
+
     fun load() {
         val src = source ?: return
         if (_state.value.isLoading) return
+        lastLoad = System.currentTimeMillis()
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true) }
             val t0 = System.currentTimeMillis()
