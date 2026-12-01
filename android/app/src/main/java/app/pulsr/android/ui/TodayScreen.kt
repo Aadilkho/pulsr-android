@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -233,8 +234,9 @@ fun ActivityRow(icon: ImageVector, tint: Color, badge: String, title: String, de
             Modifier.width(78.dp).clip(RoundedCornerShape(8.dp)).background(tint).padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, null, tint = P.screen.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
-            Num(badge, 18.sp, P.screen)
+            val ink = if (tint.luminance() > 0.35f) P.screen else P.text
+            Icon(icon, null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+            Num(badge, 18.sp, ink)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
