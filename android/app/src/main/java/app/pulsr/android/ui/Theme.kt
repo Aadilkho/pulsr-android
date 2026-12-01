@@ -3,10 +3,14 @@ package app.pulsr.android.ui
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,48 +20,77 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pulsr.android.R
 import app.pulsr.android.model.RecoveryZone
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Dark palette from Shared/Theme.swift (Pulsr's dark values). */
+// Typefaces: Barlow (OFL, see third_party/Barlow-OFL.txt) — a DIN-style grotesk.
+val Barlow = FontFamily(
+    Font(R.font.barlow_regular, FontWeight.Normal),
+    Font(R.font.barlow_medium, FontWeight.Medium),
+    Font(R.font.barlow_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_bold, FontWeight.Bold),
+)
+val BarlowCondensed = FontFamily(
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+)
+
+/** Palette: dark slate, with green/yellow/red recovery, blue strain and a muted sleep blue. */
 object P {
-    val screen = Color(0xFF020306)
-    val bgTop = Color(0xFF0B1220)
-    val sleep = Color(0xFFA9A0FF)
-    val sleep2 = Color(0xFFB49BFF)
-    val strain = Color(0xFF2FD4FF)
-    val strain2 = Color(0xFF4F7BFF)
-    val stressLow = Color(0xFF5AC8FA)
-    val stressMid = Color(0xFF30E0A1)
-    val stressHigh = Color(0xFFFFB340)
-    val green = Color(0xFF2EF2A0)
-    val yellow = Color(0xFFFFD84D)
-    val red = Color(0xFFFF5A6E)
-    val helps = Color(0xFF2EF2A0)
-    val hurts = Color(0xFFFFA845)
-    val track = Color.White.copy(alpha = 0.09f)
-    val awake = Color(0xFFE2B98E)
-    val rem = Color(0xFFC3C0FF)
-    val light = Color(0xFF8A85FF)
-    val deep = Color(0xFF5B54F0)
-    val journal = Color(0xFF6E7BFF)
-    val text = Color(0xFFF4F6FA)
-    val secondary = Color(0xFF9AA3B2)
-    val glass = Color.White.copy(alpha = 0.06f)
-    val glassBorder = Color.White.copy(alpha = 0.10f)
+    val screen = Color(0xFF0C1114)
+    val bgTop = Color(0xFF1E282E)
+    val card = Color(0xFF172025)
+    val cardHi = Color(0xFF1F2A31)
+    val divider = Color.White.copy(alpha = 0.07f)
+
+    val green = Color(0xFF22E06B)
+    val yellow = Color(0xFFFFD60A)
+    val red = Color(0xFFFF3B4E)
+    val strain = Color(0xFF1A9BE8)
+    val strain2 = Color(0xFF0B6FB0)
+    val sleep = Color(0xFF86A9C4)
+    val sleep2 = Color(0xFF5D7F99)
+    val accent = Color(0xFF00E5A0)
+    val neutralBlue = Color(0xFF67AEE6)
+
+    val stressLow = Color(0xFF67AEE6)
+    val stressMid = Color(0xFFFFB020)
+    val stressHigh = Color(0xFFFF5A3C)
+    val helps = green
+    val hurts = Color(0xFFFF8A3D)
+    val track = Color.White.copy(alpha = 0.08f)
+
+    val awake = Color(0xFFE8E2D4)
+    val rem = Color(0xFF9FC3E0)
+    val light = Color(0xFF6E92AE)
+    val deep = Color(0xFF3E5D78)
+    val journal = Color(0xFF8E9BFF)
+
+    val text = Color(0xFFFFFFFF)
+    val secondary = Color(0xFF8C9AA3)
+    val tertiary = Color(0xFF5E6B73)
+    val glass = card
+    val glassBorder = divider
+
+    /** Heart-rate-reserve zones 0–5. */
+    val zones = listOf(Color(0xFF3A4750), Color(0xFF67AEE6), Color(0xFF1A9BE8), Color(0xFF22E06B), Color(0xFFFFB020), Color(0xFFFF3B4E))
 
     fun recovery(v: Double?): Color = when (v?.let { RecoveryZone.of(it) }) {
         RecoveryZone.GREEN -> green
         RecoveryZone.YELLOW -> yellow
         RecoveryZone.RED -> red
-        null -> Color.Gray
+        null -> neutralBlue
     }
 
     fun stress(level: Double) = if (level < 1) stressLow else if (level < 2) stressMid else stressHigh
@@ -65,32 +98,32 @@ object P {
 
 @Composable
 fun PulsrTheme(content: @Composable () -> Unit) {
+    val base = Typography()
+    fun TextStyle.b() = copy(fontFamily = Barlow)
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = P.green, background = P.screen, surface = P.screen,
-            onBackground = P.text, onSurface = P.text, secondary = P.strain,
+            primary = P.accent, background = P.screen, surface = P.screen,
+            onBackground = P.text, onSurface = P.text, secondary = P.strain, surfaceVariant = P.card,
         ),
-        content = content,
-    )
+        typography = Typography(
+            displayLarge = base.displayLarge.b(), displayMedium = base.displayMedium.b(), displaySmall = base.displaySmall.b(),
+            headlineLarge = base.headlineLarge.b(), headlineMedium = base.headlineMedium.b(), headlineSmall = base.headlineSmall.b(),
+            titleLarge = base.titleLarge.b(), titleMedium = base.titleMedium.b(), titleSmall = base.titleSmall.b(),
+            bodyLarge = base.bodyLarge.b(), bodyMedium = base.bodyMedium.b(), bodySmall = base.bodySmall.b(),
+            labelLarge = base.labelLarge.b(), labelMedium = base.labelMedium.b(), labelSmall = base.labelSmall.b(),
+        ),
+    ) {
+        CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Barlow), content = content)
+    }
 }
 
+/** Screen background: a quiet slate gradient. [accent] adds a faint wash at the top. */
 @Composable
 fun AuroraBackground(accent: Color, secondary: Color = P.strain2, content: @Composable BoxScope.() -> Unit) {
-    val t = rememberInfiniteTransition(label = "aurora")
-    val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
     Box(Modifier.fillMaxSize().background(P.screen)) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.verticalGradient(listOf(P.bgTop, P.screen)))
-            drawCircle(
-                Brush.radialGradient(listOf(accent.copy(alpha = 0.28f), Color.Transparent),
-                    center = Offset(size.width * (0.2f + 0.3f * drift), size.height * 0.12f), radius = size.width * 0.9f),
-                radius = size.width * 0.9f, center = Offset(size.width * (0.2f + 0.3f * drift), size.height * 0.12f),
-            )
-            drawCircle(
-                Brush.radialGradient(listOf(secondary.copy(alpha = 0.16f), Color.Transparent),
-                    center = Offset(size.width * (0.9f - 0.3f * drift), size.height * 0.45f), radius = size.width * 0.8f),
-                radius = size.width * 0.8f, center = Offset(size.width * (0.9f - 0.3f * drift), size.height * 0.45f),
-            )
+            drawRect(Brush.verticalGradient(0f to P.bgTop, 0.55f to P.screen))
+            drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent), Offset(size.width / 2, 0f), size.width))
         }
         content()
     }
@@ -100,110 +133,218 @@ fun AuroraBackground(accent: Color, secondary: Color = P.strain2, content: @Comp
 fun GlassCard(
     modifier: Modifier = Modifier,
     tint: Color? = null,
-    padding: Dp = 18.dp,
+    padding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                if (tint != null) Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), P.glass))
-                else SolidColor(P.glass)
-            )
-            .border(1.dp, P.glassBorder, shape)
+            .background(if (tint != null) Brush.verticalGradient(listOf(tint.copy(alpha = 0.10f), P.card)) else SolidColor(P.card))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
     )
 }
 
+/** Small caps label. */
 @Composable
-fun Eyebrow(text: String, color: Color = P.secondary) {
-    Text(text.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+fun Eyebrow(text: String, color: Color = P.secondary, modifier: Modifier = Modifier) {
+    Text(text.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.3.sp, modifier = modifier)
+}
+
+/** Section header with optional trailing action, like "KEY STATISTICS ›". */
+@Composable
+fun SectionHeader(title: String, trailing: String? = null, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title.uppercase(), color = P.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+        if (trailing != null) Text(trailing.uppercase(), color = P.secondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.secondary, modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Condensed bold numerals. */
+@Composable
+fun Num(text: String, size: TextUnit = 32.sp, color: Color = P.text, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) {
+    Text(text, color = color, fontFamily = BarlowCondensed, fontWeight = weight, fontSize = size, letterSpacing = 0.sp, modifier = modifier, lineHeight = size)
 }
 
 @Composable
 fun BigNumber(text: String, unit: String? = null, size: TextUnit = 40.sp, color: Color = P.text) {
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(text, color = color, style = TextStyle(fontSize = size, fontWeight = FontWeight.Medium, letterSpacing = (-1).sp))
-        if (unit != null) Text(unit, color = P.secondary, fontSize = size * 0.4f, modifier = Modifier.padding(bottom = 6.dp, start = 2.dp))
+        Num(text, size, color)
+        if (unit != null) Text(unit, color = P.secondary, fontSize = size * 0.38f, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 4.dp, start = 3.dp))
     }
 }
 
 @Composable
-fun Secondary(text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp) {
-    Text(text, color = P.secondary, fontSize = size, lineHeight = size * 1.35f, modifier = modifier)
+fun Secondary(text: String, modifier: Modifier = Modifier, size: TextUnit = 14.sp, color: Color = P.secondary) {
+    Text(text, color = color, fontSize = size, lineHeight = size * 1.35f, modifier = modifier)
 }
 
+/** A thick progress ring with a rounded cap. */
 @Composable
 fun ScoreRing(progress: Double, color: Color, modifier: Modifier = Modifier, stroke: Dp = 10.dp, marker: Double? = null, content: @Composable BoxScope.() -> Unit = {}) {
-    val shown by animateFloatAsState(progress.toFloat().coerceIn(0f, 1f), spring(dampingRatio = 0.85f, stiffness = 60f), label = "ring")
+    val shown by animateFloatAsState(progress.toFloat().coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "ring")
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(stroke / 2)) {
             val w = stroke.toPx()
             drawArc(P.track, 0f, 360f, false, style = Stroke(w))
-            drawArc(
-                Brush.sweepGradient(listOf(color.copy(alpha = 0.55f), color, color.copy(alpha = 0.55f))),
-                -90f, 360f * maxOf(shown, 0.002f), false, style = Stroke(w, cap = StrokeCap.Round),
-            )
+            if (shown > 0.001f) drawArc(color, -90f, 360f * shown, false, style = Stroke(w, cap = StrokeCap.Round))
             if (marker != null) {
                 val a = (marker * 2 * PI - PI / 2).toFloat()
                 val r = size.minDimension / 2
-                val c = center
-                drawLine(Color.White, Offset(c.x + (r - w) * cos(a), c.y + (r - w) * sin(a)), Offset(c.x + (r + w) * cos(a), c.y + (r + w) * sin(a)), 2.5.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.White, Offset(center.x + (r - w) * cos(a), center.y + (r - w) * sin(a)), Offset(center.x + (r + w) * cos(a), center.y + (r + w) * sin(a)), 2.5.dp.toPx(), StrokeCap.Round)
             }
         }
         content()
     }
 }
 
-/**
- * The recovery orb. Pulsr's Metal shader is a living volume; this Canvas version keeps the idea:
- * layered glow and light ribbons that beat at a resting heart rhythm in the recovery colour.
- */
+/** Home-screen dial: ring, big number inside, caps label under. */
+@Composable
+fun Dial(progress: Double, color: Color, value: String, unit: String?, label: String, modifier: Modifier = Modifier, size: Dp = 104.dp, onClick: () -> Unit = {}) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ScoreRing(progress, color, Modifier.size(size), stroke = 8.dp) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Num(value, (size.value * 0.3).sp)
+                if (unit != null) Text(unit, color = P.text, fontSize = (size.value * 0.13).sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 3.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(label, P.text)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.secondary, modifier = Modifier.size(14.dp))
+        }
+    }
+}
+
+/** "▲ 4% vs 30d" comparison. [higherIsBetter] null = neutral colouring. */
+@Composable
+fun Delta(change: Double?, text: String, higherIsBetter: Boolean?, modifier: Modifier = Modifier) {
+    if (change == null) { Text("—", color = P.tertiary, fontSize = 12.sp, modifier = modifier); return }
+    val up = change >= 0
+    val color = when {
+        higherIsBetter == null || kotlin.math.abs(change) < 1e-9 -> P.secondary
+        up == higherIsBetter -> P.green
+        else -> P.hurts
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (up) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Key-statistics tile: label, value with unit, comparison against the 30-day average. */
+@Composable
+fun StatTile(label: String, value: String, unit: String?, change: Double?, changeText: String, higherIsBetter: Boolean?, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(P.card).clickable(onClick = onClick).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(6.dp))
+            Eyebrow(label, modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        BigNumber(value, unit, 28.sp)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Delta(change, changeText, higherIsBetter)
+            Spacer(Modifier.width(4.dp))
+            Text("vs 30d", color = P.tertiary, fontSize = 11.sp)
+        }
+    }
+}
+
+/** A row in a deep-dive statistics list: name, value, and a 30-day comparison. */
+@Composable
+fun StatRow(name: String, value: String, compare: String? = null, good: Boolean? = null, dot: Color? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (dot != null) { Box(Modifier.size(8.dp).clip(CircleShape).background(dot)); Spacer(Modifier.width(10.dp)) }
+        Text(name, color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Num(value, 20.sp)
+            if (compare != null) Text(compare, color = when (good) { true -> P.green; false -> P.hurts; null -> P.secondary }, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    HorizontalDivider(color = P.divider)
+}
+
+/** Linear 0..max gauge with a highlighted target band and a value marker (Strain Coach). */
+@Composable
+fun TargetGauge(value: Double, max: Double, target: ClosedFloatingPointRange<Double>, color: Color, modifier: Modifier = Modifier) {
+    val shown by animateFloatAsState((value / max).toFloat().coerceIn(0f, 1f), tween(900), label = "gauge")
+    Canvas(modifier.fillMaxWidth().height(22.dp)) {
+        val y = size.height / 2
+        val h = 8.dp.toPx()
+        drawRoundRect(P.track, Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(size.width, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+        val x0 = (target.start / max).toFloat() * size.width
+        val x1 = (target.endInclusive / max).toFloat() * size.width
+        drawRoundRect(color.copy(alpha = 0.30f), Offset(x0, y - h / 2), androidx.compose.ui.geometry.Size(x1 - x0, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+        drawRoundRect(color, Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(shown * size.width, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+        drawCircle(Color.White, 7.dp.toPx(), Offset(shown * size.width, y))
+        drawCircle(color, 4.dp.toPx(), Offset(shown * size.width, y))
+    }
+}
+
+/** Centred two-sided bar for a signed contribution (recovery "why" view). */
+@Composable
+fun ContributionBar(name: String, detail: String, value: Double, scale: Double = 1.0) {
+    val frac = (value / scale).coerceIn(-1.0, 1.0).toFloat()
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, color = P.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            Text(detail, color = P.secondary, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+            val mid = size.width / 2
+            drawRoundRect(P.track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            val w = kotlin.math.abs(frac) * mid
+            val x = if (frac >= 0) mid else mid - w
+            drawRoundRect(if (frac >= 0) P.green else P.hurts, Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
+            drawLine(Color.White.copy(alpha = 0.5f), Offset(mid, -2f), Offset(mid, size.height + 2f), 1.dp.toPx())
+        }
+    }
+}
+
+/** Kept for onboarding: a soft glowing orb in the recovery colour. */
 @Composable
 fun RecoveryOrb(color: Color, modifier: Modifier = Modifier, bpm: Double = 60.0) {
     val t = rememberInfiniteTransition(label = "orb")
     val beat by t.animateFloat(0f, 1f, infiniteRepeatable(tween((60000 / bpm).toInt().coerceIn(600, 1500), easing = LinearEasing)), label = "beat")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "spin")
     Canvas(modifier) {
-        // lub-dub: two quick peaks per cycle
         val pulse = (kotlin.math.exp(-((beat - 0.08f) * 18f).let { it * it }) + 0.6f * kotlin.math.exp(-((beat - 0.28f) * 18f).let { it * it })).toFloat()
-        val r = size.minDimension / 2 * (0.78f + 0.04f * pulse)
-        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.35f + 0.15f * pulse), Color.Transparent), center, size.minDimension / 2), size.minDimension / 2)
-        drawCircle(
-            Brush.radialGradient(listOf(Color.White.copy(alpha = 0.85f), color, color.copy(alpha = 0.25f)), center.copy(x = center.x - r * 0.25f, y = center.y - r * 0.3f), r * 1.3f),
-            r,
-        )
-        for (i in 0 until 5) {
-            val a = Math.toRadians((spin + i * 72).toDouble())
-            val rx = r * (0.55f + 0.08f * i)
-            rotateRibbon(this, center, rx, r * 0.22f, a.toFloat(), Color.White.copy(alpha = 0.10f + 0.06f * pulse))
-        }
-        drawCircle(Color.White.copy(alpha = 0.18f), r, style = Stroke(1.dp.toPx()))
+        val r = size.minDimension / 2 * (0.62f + 0.03f * pulse)
+        drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.30f + 0.15f * pulse), Color.Transparent), center, size.minDimension / 2), size.minDimension / 2)
+        drawCircle(color, r, style = Stroke(10.dp.toPx(), cap = StrokeCap.Round))
     }
-}
-
-private fun rotateRibbon(scope: androidx.compose.ui.graphics.drawscope.DrawScope, c: Offset, rx: Float, ry: Float, angle: Float, color: Color) {
-    val path = Path()
-    val steps = 48
-    for (s in 0..steps) {
-        val th = (s.toFloat() / steps) * 2 * PI.toFloat()
-        val x = rx * cos(th); val y = ry * sin(th)
-        val px = c.x + x * cos(angle) - y * sin(angle)
-        val py = c.y + x * sin(angle) + y * cos(angle)
-        if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
-    }
-    scope.drawPath(path, color, style = Stroke(1.4f))
 }
 
 @Composable
 fun Chip(text: String, color: Color) {
     Text(
-        text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.18f)).padding(horizontal = 8.dp, vertical = 4.dp),
+        text.uppercase(), color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
+        modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 3.dp),
     )
+}
+
+/** Selectable pill row (1W / 1M / 6M, metric pickers). */
+@Composable
+fun Pills(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.clip(RoundedCornerShape(10.dp)).background(P.card).padding(3.dp)) {
+        options.forEachIndexed { i, o ->
+            Text(
+                o, color = if (i == selected) P.screen else P.secondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (i == selected) P.text else Color.Transparent)
+                    .clickable { onSelect(i) }.padding(vertical = 7.dp),
+            )
+        }
+    }
 }

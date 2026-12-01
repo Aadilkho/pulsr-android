@@ -22,12 +22,12 @@ object Insights {
         val recovery = d.recovery
             ?: return "Waiting for tonight" to "Wear your Helio Strap to sleep and let Zepp sync. Recovery appears once there is overnight heart rate variability."
         val target = ScoreEngine.strainTarget(recovery)
-        val targetText = "${target.start.toInt()}–${target.endInclusive.toInt()}"
+        val targetText = "${target.start.oneDecimal()}–${target.endInclusive.oneDecimal()}"
         val hrvText = hrvChange(d)?.let { change ->
             val pct = abs(change * 100).roundToInt()
             if (change >= 0) "Your HRV is $pct% above your baseline. " else "Your HRV is $pct% below your baseline. "
         } ?: ""
-        val calibrating = if (d.isCalibrating) " Pulsr is still learning your baseline, so expect scores to settle over the first week." else ""
+        val calibrating = if (d.isCalibrating) " Pulsr is still learning your baseline; scores settle after 3 nights." else ""
         return when (RecoveryZone.of(recovery)) {
             RecoveryZone.GREEN -> "Primed to perform" to "${hrvText}Your body can take on significant exertion — aim for a Strain of $targetText.$calibrating"
             RecoveryZone.YELLOW -> "Maintaining" to "${hrvText}You are functioning normally. A moderate Strain of $targetText keeps you progressing without digging a hole.$calibrating"

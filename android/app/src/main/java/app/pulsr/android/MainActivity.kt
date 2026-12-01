@@ -12,11 +12,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Book
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,7 +51,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private val tabs = listOf(
-    Triple("today", "Today", Icons.Default.Favorite),
+    Triple("today", "Home", Icons.Default.Home),
+    Triple("healthTab", "Health", Icons.Default.MonitorHeart),
     Triple("trends", "Trends", Icons.AutoMirrored.Filled.ShowChart),
     Triple("journal", "Journal", Icons.Default.Book),
 )
@@ -88,7 +93,7 @@ fun PulsrApp(vm: PulsrViewModel) {
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (route in tabs.map { it.first }) {
-                NavigationBar(containerColor = Color(0xFF0A0D14)) {
+                NavigationBar(containerColor = Color(0xFF0A0E10), tonalElevation = 0.dp) {
                     tabs.forEach { (r, label, icon) ->
                         NavigationBarItem(
                             selected = route == r,
@@ -99,10 +104,10 @@ fun PulsrApp(vm: PulsrViewModel) {
                                 }
                             },
                             icon = { Icon(icon, label) },
-                            label = { Text(label) },
+                            label = { Text(label.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = P.screen, indicatorColor = P.green,
-                                unselectedIconColor = P.secondary, unselectedTextColor = P.secondary, selectedTextColor = P.text,
+                                selectedIconColor = P.text, indicatorColor = Color.Transparent,
+                                unselectedIconColor = P.tertiary, unselectedTextColor = P.tertiary, selectedTextColor = P.text,
                             ),
                         )
                     }
@@ -116,7 +121,9 @@ fun PulsrApp(vm: PulsrViewModel) {
                     OnboardingScreen(s, { permissionLauncher.launch(HealthConnectSource.permissions) }, activity::openHealthConnect, vm::updateProfile) {}
                 } else TodayScreen(s, vm::step, vm::load, open)
             }
+            composable("healthTab") { HealthTabScreen(s, open) }
             composable("trends") { TrendsScreen(s) }
+            composable("trend/{key}") { e -> TrendDetailScreen(s, e.arguments?.getString("key") ?: "recovery", back) }
             composable("journal") { JournalScreen(s, vm::setJournal) { nav.navigate("journalInsights") } }
             composable("journalInsights") { JournalInsightsScreen(s, back) }
             composable("recovery") { RecoveryScreen(s, back) }

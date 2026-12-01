@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -28,10 +29,10 @@ import app.pulsr.android.data.UiState
 import app.pulsr.android.engine.*
 import app.pulsr.android.model.*
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-val dayLabelFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
+internal val dayLabelFmt = DateTimeFormatter.ofPattern("EEE, d MMM")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,25 +47,27 @@ fun TodayScreen(
         PullToRefreshBox(isRefreshing = s.isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Header(s, onStep, onOpen)
                 when {
                     d != null -> {
-                        Rings(d, onOpen)
-                        InsightCard(d)
+                        Dials(d, onOpen)
+                        RecoveryHeadline(d) { onOpen("recovery") }
                         Monitors(d, onOpen)
-                        Eyebrow("My Day")
+                        SectionHeader("My Day")
+                        StrainCoach(d) { onOpen("strain") }
                         Activities(d, onOpen)
-                        if (s.isToday) Tonight(s, d)
+                        if (s.isToday) Tonight(s, d) { onOpen("sleep") }
+                        SectionHeader("Key Statistics", "vs 30-day avg")
+                        KeyStatistics(s, onOpen)
+                        SectionHeader("This Week", "Strain · Recovery")
                         GlassCard {
-                            Eyebrow("Strain & Recovery · 7 days")
-                            Spacer(Modifier.height(12.dp))
-                            StrainRecoveryChart(s.window(7), Modifier.fillMaxWidth().height(170.dp))
+                            StrainRecoveryChart(s.window(7), Modifier.fillMaxWidth().height(160.dp))
                         }
                         s.bodyAge?.let { BodyAgeTeaser(it) { onOpen("bodyAge") } }
                     }
-                    s.isLoading -> Box(Modifier.fillMaxWidth().padding(top = 120.dp), Alignment.Center) { CircularProgressIndicator(color = P.green) }
+                    s.isLoading -> Box(Modifier.fillMaxWidth().padding(top = 120.dp), Alignment.Center) { CircularProgressIndicator(color = P.accent) }
                     else -> GlassCard(Modifier.padding(top = 60.dp)) {
                         Text("No data yet", color = P.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
@@ -81,97 +84,88 @@ private fun Header(s: UiState, onStep: (Int) -> Unit, onOpen: (String) -> Unit) 
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         CircleButton(onClick = { onOpen("settings") }) { Text(s.profile.initials, color = P.text, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         Spacer(Modifier.weight(1f))
-        CircleButton(enabled = s.selectedIndex > 0, onClick = { onStep(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = P.text) }
+        IconButton(enabled = s.selectedIndex > 0, onClick = { onStep(-1) }) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous day", tint = if (s.selectedIndex > 0) P.text else P.tertiary)
+        }
         Text(
             if (s.isToday || s.days.isEmpty()) "TODAY" else s.selected!!.date.format(dayLabelFmt).uppercase(),
-            color = P.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(50)).background(P.glass).padding(horizontal = 16.dp, vertical = 10.dp).widthIn(min = 96.dp),
+            color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 110.dp),
         )
-        CircleButton(enabled = !s.isToday, onClick = { onStep(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.text) }
+        IconButton(enabled = !s.isToday, onClick = { onStep(1) }) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next day", tint = if (!s.isToday) P.text else P.tertiary)
+        }
         Spacer(Modifier.weight(1f))
-        CircleButton(onClick = { onOpen("data") }) { Icon(Icons.Default.MonitorHeart, "Data sources", tint = P.text) }
+        CircleButton(onClick = { onOpen("data") }) { Icon(Icons.Default.Sync, "Data sources", tint = P.text, modifier = Modifier.size(20.dp)) }
     }
 }
 
 @Composable
 fun CircleButton(enabled: Boolean = true, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        Modifier.size(42.dp).clip(CircleShape).background(P.glass).clickable(enabled = enabled, onClick = onClick)
-            .then(if (enabled) Modifier else Modifier.background(Color.Black.copy(alpha = 0.3f))),
+        Modifier.size(40.dp).clip(CircleShape).background(P.card).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
 @Composable
-private fun Rings(d: DayScores, onOpen: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable { onOpen("recovery") }, horizontalAlignment = Alignment.CenterHorizontally) {
-        RecoveryOrb(P.recovery(d.recovery), Modifier.size(212.dp).padding(top = 12.dp), bpm = d.raw.restingHR ?: 60.0)
-        Spacer(Modifier.height(16.dp))
-        BigNumber(d.recovery?.let { "${it.toInt()}" } ?: "–", if (d.recovery == null) null else "%", 76.sp)
-        Eyebrow(if (d.recovery == null) "Recovery · waiting for sleep" else "Recovery · ${Insights.headline(d).first}")
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        MetricCapsule((d.sleepPerformance ?: 0.0) / 100, P.sleep, d.sleepPerformance?.let { "${it.toInt()}%" } ?: "–", "Sleep", Modifier.weight(1f)) { onOpen("sleep") }
-        MetricCapsule(d.strain / 21, P.strain, d.strain.oneDecimal(), "Strain", Modifier.weight(1f)) { onOpen("strain") }
-    }
-}
-
-@Composable
-private fun MetricCapsule(progress: Double, color: Color, value: String, title: String, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.clip(RoundedCornerShape(24.dp)).background(P.glass).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ScoreRing(progress, color, Modifier.size(36.dp), stroke = 4.dp)
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(value, color = P.text, fontSize = 19.sp, fontWeight = FontWeight.Medium)
-            Eyebrow(title)
-        }
+private fun Dials(d: DayScores, onOpen: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Dial(
+            (d.sleepPerformance ?: 0.0) / 100, P.sleep, d.sleepPerformance?.roundToInt()?.toString() ?: "–", if (d.sleepPerformance != null) "%" else null,
+            "Sleep", Modifier.weight(1f),
+        ) { onOpen("sleep") }
+        Dial(
+            (d.recovery ?: 0.0) / 100, P.recovery(d.recovery), d.recovery?.roundToInt()?.toString() ?: "–", if (d.recovery != null) "%" else null,
+            "Recovery", Modifier.weight(1f),
+        ) { onOpen("recovery") }
+        Dial(d.strain / 21, P.strain, d.strain.oneDecimal(), null, "Strain", Modifier.weight(1f)) { onOpen("strain") }
     }
 }
 
 @Composable
-private fun InsightCard(d: DayScores) {
+private fun RecoveryHeadline(d: DayScores, onClick: () -> Unit) {
     val (title, body) = Insights.headline(d)
-    GlassCard(tint = P.recovery(d.recovery)) {
+    GlassCard(tint = P.recovery(d.recovery), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = P.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (d.isCalibrating) Chip("CALIBRATING", P.yellow)
+            Text(title.uppercase(), color = P.recovery(d.recovery), fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+            if (d.isCalibrating) Chip("Calibrating", P.neutralBlue)
         }
-        Spacer(Modifier.height(8.dp))
-        Secondary(body, size = 15.sp)
+        Spacer(Modifier.height(6.dp))
+        Secondary(body, color = P.text.copy(alpha = 0.85f))
     }
 }
 
 @Composable
 private fun Monitors(d: DayScores, onOpen: (String) -> Unit) {
-    val health = HealthMonitor.metrics(d)
-    val inRange = health.count { it.inRange }
-    val ok = inRange == health.size
-    val stress = d.latestStress
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassCard(Modifier.weight(1f), padding = 16.dp, onClick = { onOpen("health") }) {
+        val metrics = HealthMonitor.metrics(d)
+        val ok = metrics.count { it.inRange }
+        val allOk = metrics.isNotEmpty() && ok == metrics.size
+        GlassCard(Modifier.weight(1f), onClick = { onOpen("health") }) {
             Eyebrow("Health Monitor")
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Badge(if (ok) "✓" else "!", if (ok) P.green else P.yellow)
-                Spacer(Modifier.width(10.dp))
+                Icon(if (allOk) Icons.Default.CheckCircle else Icons.Default.Error, null, tint = if (allOk) P.green else P.yellow, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(8.dp))
                 Column {
-                    Text(if (ok) "WITHIN RANGE" else "OUT OF RANGE", color = if (ok) P.green else P.yellow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Secondary("$inRange/${health.size} metrics", size = 12.sp)
+                    Num("$ok/${metrics.size}", 22.sp)
+                    Text(if (allOk) "WITHIN RANGE" else "OUT OF RANGE", color = if (allOk) P.green else P.yellow, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
             }
         }
-        GlassCard(Modifier.weight(1f), padding = 16.dp, onClick = { onOpen("stress") }) {
-            Eyebrow("Stress")
+        val stress = d.latestStress
+        GlassCard(Modifier.weight(1f), onClick = { onOpen("stress") }) {
+            Eyebrow("Stress Monitor")
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Badge(stress?.oneDecimal() ?: "–", P.stress(stress ?: 0.0))
-                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(26.dp).clip(CircleShape).background((stress?.let { P.stress(it) } ?: P.tertiary).copy(alpha = 0.25f)), Alignment.Center) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(stress?.let { P.stress(it) } ?: P.tertiary))
+                }
+                Spacer(Modifier.width(8.dp))
                 Column {
-                    Text(stress?.let { StressLevel.of(it).title.uppercase() } ?: "NO DATA", color = P.stress(stress ?: 0.0), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Secondary(d.stress.lastOrNull()?.time?.shortTime() ?: "—", size = 12.sp)
+                    Num(stress?.oneDecimal() ?: "–", 22.sp)
+                    Text(stress?.let { StressLevel.of(it).title.uppercase() } ?: "NO DATA", color = stress?.let { P.stress(it) } ?: P.secondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
             }
         }
@@ -179,62 +173,120 @@ private fun Monitors(d: DayScores, onOpen: (String) -> Unit) {
 }
 
 @Composable
-fun Badge(text: String, color: Color) {
-    Box(Modifier.size(width = 36.dp, height = 28.dp).clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-        Text(text, color = P.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+private fun StrainCoach(d: DayScores, onClick: () -> Unit) {
+    val target = ScoreEngine.strainTarget(d.recovery)
+    GlassCard(onClick = onClick) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Eyebrow("Strain Coach")
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Num(d.strain.oneDecimal(), 30.sp, P.strain)
+                    Text("  / target ${target.start.oneDecimal()}–${target.endInclusive.oneDecimal()}", color = P.secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 4.dp))
+                }
+            }
+            val status = when {
+                d.strain < target.start -> "BUILD" to P.neutralBlue
+                d.strain <= target.endInclusive -> "ON TARGET" to P.green
+                else -> "OVERREACHING" to P.hurts
+            }
+            Chip(status.first, status.second)
+        }
+        Spacer(Modifier.height(10.dp))
+        TargetGauge(d.strain, 21.0, target, P.strain)
+        Row(Modifier.fillMaxWidth()) {
+            listOf("0", "LIGHT", "MODERATE", "HIGH", "21").forEach {
+                Text(it, color = P.tertiary, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.weight(1f),
+                    textAlign = when (it) { "0" -> TextAlign.Start; "21" -> TextAlign.End; else -> TextAlign.Center })
+            }
+        }
     }
 }
 
 @Composable
 private fun Activities(d: DayScores, onOpen: (String) -> Unit) {
-    GlassCard {
-        Eyebrow("Activities")
-        Spacer(Modifier.height(10.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         d.raw.sleep?.let { sl ->
-            ActivityRow(Icons.Default.Bedtime, P.sleep, sl.asleep.hoursMinutes(), "Sleep", "${sl.start.shortTime()} – ${sl.end.shortTime()}") { onOpen("sleep") }
+            ActivityRow(Icons.Default.Bedtime, P.sleep, d.sleepPerformance?.let { "${it.roundToInt()}%" } ?: sl.asleep.hoursMinutes(), "Sleep",
+                "${sl.start.shortTime()} – ${sl.end.shortTime()} · ${sl.asleep.hoursMinutes()}") { onOpen("sleep") }
         }
         d.raw.workouts.forEach { w ->
-            ActivityRow(Icons.AutoMirrored.Filled.DirectionsRun, P.strain, (d.workoutStrain[w.id] ?: 0.0).oneDecimal(), w.name, "${w.start.shortTime()} · ${(w.duration / 60).toInt()} min") { onOpen("strain") }
+            ActivityRow(if (w.isStrength) Icons.Default.FitnessCenter else Icons.AutoMirrored.Filled.DirectionsRun, P.strain, (d.workoutStrain[w.id] ?: 0.0).oneDecimal(), w.name,
+                "${w.start.shortTime()} – ${w.end.shortTime()} · ${(w.duration / 60).toInt()} min") { onOpen("strain") }
         }
-        if (d.raw.sleep == null && d.raw.workouts.isEmpty()) Secondary("No activities recorded.")
+        if (d.raw.steps > 0) {
+            ActivityRow(Icons.AutoMirrored.Filled.DirectionsWalk, Color(0xFF3E4D57), "%,d".format(d.raw.steps.roundToInt()), "Steps",
+                if (d.raw.activeEnergy > 0) "${d.raw.activeEnergy.roundToInt()} active kcal" else "") { onOpen("trend/steps") }
+        }
+        if (d.raw.sleep == null && d.raw.workouts.isEmpty() && d.raw.steps <= 0) GlassCard { Secondary("No activities recorded.") }
     }
 }
 
+/** A bold coloured score block on the left, name and time on the right. */
 @Composable
 fun ActivityRow(icon: ImageVector, tint: Color, badge: String, title: String, detail: String, onClick: () -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.05f)).clickable(onClick = onClick).padding(6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(P.card).clickable(onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.width(96.dp).height(40.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.35f)),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        Column(
+            Modifier.width(78.dp).clip(RoundedCornerShape(8.dp)).background(tint).padding(vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, null, tint = P.text, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(badge, color = P.text, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Icon(icon, null, tint = P.screen.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
+            Num(badge, 18.sp, P.screen)
         }
-        Spacer(Modifier.width(12.dp))
-        Text(title.uppercase(), color = P.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.weight(1f))
-        Secondary(detail, size = 12.sp, modifier = Modifier.padding(end = 6.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title.uppercase(), color = P.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            if (detail.isNotEmpty()) Secondary(detail, size = 12.sp)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.tertiary)
     }
 }
 
 @Composable
-private fun Tonight(s: UiState, d: DayScores) {
-    val need = ScoreEngine.tonightNeed(s.days, s.profile).total * 60
+private fun Tonight(s: UiState, d: DayScores, onClick: () -> Unit) {
+    val parts = ScoreEngine.tonightNeed(s.days, s.profile)
+    val need = parts.total * 60
     val bedtime = ScoreEngine.recommendedBedtime(s.days, need)
-    GlassCard {
-        Eyebrow("Tonight's Sleep")
-        Spacer(Modifier.height(12.dp))
+    GlassCard(onClick = onClick) {
+        Eyebrow("Sleep Planner · Tonight")
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(bedtime?.shortTime() ?: "–", color = P.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-                Eyebrow("Recommended bedtime")
+                Num(bedtime?.shortTime() ?: "–", 30.sp)
+                Eyebrow("Bedtime for 100%")
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(need.hoursMinutes(), color = P.text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+                Num(need.hoursMinutes(), 30.sp, P.sleep)
                 Eyebrow("Sleep needed", P.sleep)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = P.divider)
+        Spacer(Modifier.height(8.dp))
+        Row {
+            listOf("Baseline" to parts.baseline, "Strain" to parts.strain, "Debt" to parts.debt).forEach { (n, m) ->
+                Column(Modifier.weight(1f)) {
+                    Text((if (n == "Baseline") "" else "+") + (m * 60).hoursMinutes(), color = P.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(n.uppercase(), color = P.secondary, fontSize = 10.sp, letterSpacing = 1.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyStatistics(s: UiState, onOpen: (String) -> Unit) {
+    val tiles = Metric.dashboard.map { it to it.compare(s) }.filter { it.second.value != null }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (m, c) ->
+                    StatTile(m.title, m.format(c.value!!), m.unit, c.change, c.changeText, m.higherIsBetter, m.color(c.value), Modifier.weight(1f)) { onOpen("trend/${m.key}") }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -242,18 +294,19 @@ private fun Tonight(s: UiState, d: DayScores) {
 
 @Composable
 private fun BodyAgeTeaser(age: BodyAgeResult, onClick: () -> Unit) {
-    GlassCard(tint = P.green, onClick = onClick) {
+    GlassCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RecoveryOrb(P.green, Modifier.size(56.dp), bpm = 50.0)
-            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Eyebrow("Body Age")
-                BigNumber(age.bodyAge.oneDecimal(), size = 28.sp)
+                Eyebrow("Healthspan · Body Age")
+                Spacer(Modifier.height(4.dp))
+                Num(age.bodyAge.oneDecimal(), 30.sp)
                 Text(
-                    if (age.difference <= 0) "${abs(age.difference).oneDecimal()} years younger" else "${age.difference.oneDecimal()} years older",
-                    color = if (age.difference <= 0) P.green else P.hurts, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    if (age.difference <= 0) "${abs(age.difference).oneDecimal()} YEARS YOUNGER" else "${age.difference.oneDecimal()} YEARS OLDER",
+                    color = if (age.difference <= 0) P.green else P.hurts, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp,
                 )
             }
+            Text("${age.chronological.toInt()}", color = P.secondary, fontSize = 13.sp)
+            Text(" actual", color = P.tertiary, fontSize = 12.sp)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.secondary)
         }
     }

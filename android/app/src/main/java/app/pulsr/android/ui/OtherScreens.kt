@@ -40,7 +40,7 @@ private fun ScreenColumn(accent: Color, secondary: Color = P.strain2, content: @
 @Composable
 private fun Title(title: String, subtitle: String? = null) {
     Column(Modifier.padding(top = 12.dp)) {
-        Text(title, color = P.text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(title.uppercase(), color = P.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
         subtitle?.let { Secondary(it) }
     }
 }
@@ -54,52 +54,6 @@ private fun Segmented(options: List<Pair<String, Int>>, selected: Int, onSelect:
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(if (v == selected) P.text else Color.Transparent)
                     .clickable { onSelect(v) }.padding(horizontal = 14.dp, vertical = 7.dp),
             )
-        }
-    }
-}
-
-// MARK: Trends
-
-@Composable
-fun TrendsScreen(s: UiState) {
-    var range by remember { mutableIntStateOf(30) }
-    val days = s.days.takeLast(range)
-    ScreenColumn(P.strain) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Title("Trends")
-            Spacer(Modifier.weight(1f))
-            Segmented(listOf("7d" to 7, "30d" to 30, "90d" to 90), range) { range = it }
-        }
-        GlassCard {
-            Eyebrow("Strain & Recovery")
-            Spacer(Modifier.height(10.dp))
-            StrainRecoveryChart(days, Modifier.fillMaxWidth().height(180.dp))
-            Spacer(Modifier.height(8.dp))
-            val rec = days.mapNotNull { it.recovery }
-            Row {
-                Secondary("Avg recovery ${if (rec.isEmpty()) "–" else "${rec.average().toInt()}%"}", size = 12.sp, modifier = Modifier.weight(1f))
-                Secondary("Avg strain ${days.map { it.strain }.average().takeIf { !it.isNaN() }?.oneDecimal() ?: "–"}", size = 12.sp)
-            }
-        }
-        GlassCard {
-            Eyebrow("Heart rate variability (ms)")
-            Spacer(Modifier.height(10.dp))
-            TrendLine(days.map { it.raw.hrv }, P.strain, Modifier.fillMaxWidth().height(130.dp), baseline = days.lastOrNull()?.hrvBaseline?.let { exp(it.mean) })
-        }
-        GlassCard {
-            Eyebrow("Resting heart rate (bpm)")
-            Spacer(Modifier.height(10.dp))
-            TrendLine(days.map { it.raw.restingHR }, P.red, Modifier.fillMaxWidth().height(130.dp))
-        }
-        GlassCard {
-            Eyebrow("Sleep (hours vs need)")
-            Spacer(Modifier.height(10.dp))
-            SleepBars(days, Modifier.fillMaxWidth().height(130.dp))
-        }
-        GlassCard {
-            Eyebrow("Daily steps")
-            Spacer(Modifier.height(10.dp))
-            TrendLine(days.map { it.raw.steps.takeIf { s -> s > 0 } }, P.green, Modifier.fillMaxWidth().height(120.dp), format = { "%,.0f".format(it) })
         }
     }
 }
