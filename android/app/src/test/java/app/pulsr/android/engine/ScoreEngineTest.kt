@@ -6,8 +6,8 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import kotlin.math.ln
 
+/** Anchors are the values openwhoop publishes for its WHOOP-fitted formulas (docs/algorithms.md). */
 class ScoreEngineTest {
     private val utc = ZoneOffset.UTC
     private val profile = UserProfile(age = 30, sex = Sex.MALE)
@@ -25,102 +25,173 @@ class ScoreEngineTest {
         }
     }
 
-    @Test fun baselineWithNoSamplesReturnsPrior() {
-        val b = ScoreEngine.baseline(emptyList(), Baseline(60.0, 5.0, 0))!!
-        assertEquals(60.0, b.mean, 1e-9)
-        assertEquals(5.0, b.sd, 1e-9)
+    private fun minutes(start: Instant, count: Int, bpm: Double) = (0 until count).map { HeartRatePoint(start.plusSeconds(it * 60L), bpm) }
+
+    // Recovery
+
+    @Test fun recoveryIsNullWithoutHrvOrBaseline() {
+        val b = ScoreEngine.Ewma(kotlin.math.ln(50.0), 55.0, 14.0, null, 5)
+        assertNull(ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = null), b, 90.0))
+        assertNull(ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = 50.0), null, 90.0))
     }
 
-    @Test fun baselineWithoutPriorNeedsThreeSamples() {
-        assertNull(ScoreEngine.baseline(listOf(1.0, 2.0), null))
-        assertNotNull(ScoreEngine.baseline(listOf(1.0, 2.0, 3.0), null))
+    @Test fun recoveryAtBaselineWithFullSleepIs73() {
+        val b = ScoreEngine.Ewma(kotlin.math.ln(50.0), 55.0, 14.0, null, 5)
+        val (r, _) = ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = 50.0, restingHR = 55.0, respiratoryRate = 14.0), b, 100.0)!!
+        assertEquals(73.0, r, 0.0) // 100·σ(−1.5 + 2.494)
     }
 
-    @Test fun baselineShrinksTowardPrior() {
-        // 4 samples of 70 with prior 60 (weight 4) → mean halfway.
-        val b = ScoreEngine.baseline(List(4) { 70.0 }, Baseline(60.0, 5.0, 0))!!
-        assertEquals(65.0, b.mean, 1e-9)
+    @Test fun higherHrvAndLowerRhrRaiseRecovery() {
+        val b = ScoreEngine.Ewma(kotlin.math.ln(50.0), 55.0, 14.0, null, 5)
+        fun r(hrv: Double, rhr: Double) = ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = hrv, restingHR = rhr), b, 85.0)!!.first
+        assertTrue(r(65.0, 55.0) > r(50.0, 55.0))
+        assertTrue(r(50.0, 50.0) > r(50.0, 60.0))
+        assertTrue(r(10.0, 80.0) >= 1.0 && r(500.0, 40.0) <= 99.0)
     }
 
-    @Test fun recoveryIsNullWithoutHrv() {
-        val raw = RawDay(LocalDate.now())
-        assertNull(ScoreEngine.recovery(raw, Baseline(ln(45.0), 0.3, 0), null, null, null))
+    @Test fun ewmaBaselineHasSevenNightHalfLife() {
+        var b = ScoreEngine.updateBaseline(null, RawDay(LocalDate.now(), hrv = 40.0, restingHR = 60.0))
+        repeat(7) { b = ScoreEngine.updateBaseline(b, RawDay(LocalDate.now(), hrv = 40.0, restingHR = 70.0)) }
+        assertEquals(65.0, b!!.rhr, 1e-9) // half way from 60 to 70 after 7 nights
+        assertEquals(8, b!!.nights)
     }
 
-    @Test fun higherHrvMeansHigherRecovery() {
-        val base = Baseline(ln(50.0), 0.2, 30)
-        val low = ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = 35.0), base, null, null, null)!!
-        val high = ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = 70.0), base, null, null, null)!!
-        assertTrue(high > low)
-        assertTrue(low in 1.0..99.0 && high in 1.0..99.0)
+    @Test fun calibrationEndsAfterThreeNights() {
+        val scored = ScoreEngine.score(days(6), profile, utc)
+        assertNull(scored[0].recovery) // no baseline yet
+        assertTrue(scored[2].isCalibrating)
+        assertFalse(scored[3].isCalibrating)
     }
 
-    @Test fun recoveryAtBaselineIsYellowToGreen() {
-        // z = 0 → sigmoid(0.35) ≈ 58.7 %
-        val r = ScoreEngine.recovery(RawDay(LocalDate.now(), hrv = 50.0), Baseline(ln(50.0), 0.2, 30), null, null, null)!!
-        assertEquals(58.66, r, 0.05)
+    @Test fun healthFlagsNeedVitalsOffBaseline() {
+        assertEquals(emptyList<String>(), ScoreEngine.vitalsOutOfRange(VitalsDelta(-10.0, 2.0, 0.3, 0.1, 50.0, 55.0, 14.0)))
+        assertEquals(3, ScoreEngine.vitalsOutOfRange(VitalsDelta(-30.0, 6.0, 1.2, 0.1, 50.0, 55.0, 14.0)).size)
     }
 
-    @Test fun strainScaleIsBounded() {
-        assertEquals(0.0, ScoreEngine.strainScale(0.0), 1e-9)
-        assertTrue(ScoreEngine.strainScale(10_000.0) <= 21.0)
-        assertEquals(21 * (1 - Math.exp(-1.0)), ScoreEngine.strainScale(125.0), 1e-9)
+    // Strain
+
+    @Test fun zonesAreHeartRateReserve() {
+        assertEquals(0, ScoreEngine.zoneOf(0.49))
+        assertEquals(1, ScoreEngine.zoneOf(0.5))
+        assertEquals(3, ScoreEngine.zoneOf(0.75))
+        assertEquals(5, ScoreEngine.zoneOf(0.95))
+        assertEquals(0.0, ScoreEngine.loadWeight(0.2), 1e-9)
+        assertEquals(0.315, ScoreEngine.loadWeight(0.4), 1e-9)
     }
 
-    @Test fun restingHeartRateProducesNoStrain() {
-        val t0 = Instant.parse("2026-01-01T10:00:00Z")
-        val hr = (0 until 120).map { HeartRatePoint(t0.plusSeconds(it * 60L), 60.0) }
-        val r = ScoreEngine.strain(hr, 60.0, profile, emptyList())
-        assertEquals(0.0, r.strain, 1e-9)
-        assertEquals(120.0, r.zoneMinutes.sum(), 1e-9)
+    @Test fun oneHourInZone3IsAboutTwelve() {
+        assertEquals(11.8, ScoreEngine.strainFromLoad(60 * 1.693), 0.1) // WHOOP anchor: 1 h running ≈ 12
     }
 
-    @Test fun hardWorkoutAttributesStrainToWorkout() {
-        val t0 = Instant.parse("2026-01-01T10:00:00Z")
-        val hr = (0 until 60).map { HeartRatePoint(t0.plusSeconds(it * 60L), 165.0) }
-        val w = WorkoutSummary("w1", "Running", t0, t0.plusSeconds(3600), false)
-        val r = ScoreEngine.strain(hr, 55.0, profile, listOf(w))
-        assertTrue("strain ${r.strain}", r.strain > 10)
+    @Test fun strainIsSoftCappedAt21() {
+        assertEquals(0.0, ScoreEngine.strainFromLoad(0.0), 1e-9)
+        val marathon = ScoreEngine.strainFromLoad(210 * 4.92)
+        val two = ScoreEngine.strainFromLoad(420 * 4.92)
+        assertTrue(marathon in 19.5..21.0 && two > marathon && two <= 21.0)
+        assertEquals(10.0, ScoreEngine.strainFromLoad(ScoreEngine.loadFromStrain(10.0)), 1e-9)
+    }
+
+    @Test fun sittingProducesNoStrainButWalkingDoes() {
+        val start = Instant.parse("2026-01-01T09:00:00Z")
+        val sitting = ScoreEngine.strain(minutes(start, 120, 60.0), 55.0, 190.0, emptyList())
+        assertEquals(0.0, sitting.strain, 1e-9)
+        assertEquals(120.0, sitting.zoneMinutes.sum(), 1e-9)
+        val walking = ScoreEngine.strain(minutes(start, 120, 105.0), 55.0, 190.0, emptyList())
+        assertTrue("walking ${walking.strain}", walking.strain in 2.0..9.0)
+    }
+
+    @Test fun workoutStrainIsAttributed() {
+        val start = Instant.parse("2026-01-01T07:00:00Z")
+        val w = WorkoutSummary("w1", "Run", start, start.plusSeconds(3600), false)
+        val r = ScoreEngine.strain(minutes(start, 60, 165.0), 55.0, 190.0, listOf(w))
+        assertTrue("strain ${r.strain}", r.strain > 12)
         assertEquals(r.strain, r.perWorkout["w1"]!!, 1e-9)
     }
 
+    @Test fun maxHeartRateUsesThirdHighestPeak() {
+        val start = Instant.parse("2026-01-01T07:00:00Z")
+        val ds = listOf(230.0, 199.0, 197.0, 150.0).mapIndexed { i, peak ->
+            RawDay(LocalDate.of(2026, 1, 1 + i), heartRate = listOf(HeartRatePoint(start, peak)))
+        }
+        assertEquals(197.0, ScoreEngine.robustMaxHeartRate(ds, profile), 1e-9) // the 230 spike is ignored
+        assertEquals(profile.maxHeartRate, ScoreEngine.robustMaxHeartRate(ds.drop(1).map { it.copy(heartRate = emptyList()) }, profile), 1e-9)
+    }
+
+    @Test fun cycleRunsFromSleepOnsetToNextOnset() {
+        val ds = days(3)
+        val scored = ScoreEngine.score(ds, profile, utc, now = Instant.parse("2026-01-04T00:00:00Z"))
+        assertEquals(ds[1].sleep!!.start, scored[1].cycleStart)
+        assertEquals(ds[2].sleep!!.start, scored[1].cycleEnd)
+    }
+
     @Test fun fillGapsInterpolatesUpToTenMinutes() {
-        val t0 = Instant.parse("2026-01-01T10:00:00Z")
-        val filled = ScoreEngine.fillGaps(listOf(HeartRatePoint(t0, 60.0), HeartRatePoint(t0.plusSeconds(300), 80.0)))
+        val t = Instant.parse("2026-01-01T00:00:00Z")
+        val filled = ScoreEngine.fillGaps(listOf(HeartRatePoint(t, 60.0), HeartRatePoint(t.plusSeconds(300), 80.0)))
         assertEquals(6, filled.size)
-        assertEquals(64.0, filled[1].bpm, 1e-9) // 1 of 5 minutes from 60 → 80
-        val notFilled = ScoreEngine.fillGaps(listOf(HeartRatePoint(t0, 60.0), HeartRatePoint(t0.plusSeconds(1800), 80.0)))
+        assertEquals(64.0, filled[1].bpm, 1e-9)
+        val notFilled = ScoreEngine.fillGaps(listOf(HeartRatePoint(t, 60.0), HeartRatePoint(t.plusSeconds(1200), 80.0)))
         assertEquals(2, notFilled.size)
     }
 
-    @Test fun identicalSleepTimesAreFullyConsistent() {
-        val d = LocalDate.of(2026, 1, 10)
-        val c = ScoreEngine.consistency(night(d), listOf(night(d.minusDays(1)), night(d.minusDays(2))), utc)!!
-        assertEquals(1.0, c, 1e-9)
+    @Test fun strainTargetFollowsRecovery() {
+        assertEquals(5.0..8.0, ScoreEngine.strainTarget(0.0))
+        assertEquals(19.0, ScoreEngine.strainTarget(100.0).endInclusive, 1e-9)
     }
 
-    @Test fun twoHourShiftIsZeroConsistency() {
-        val d = LocalDate.of(2026, 1, 10)
-        val c = ScoreEngine.consistency(night(d, bedHour = 0), listOf(night(d.minusDays(1), bedHour = 22)), utc)!!
-        assertEquals(0.0, c, 1e-9)
+    // Sleep
+
+    @Test fun sleepNeedStrainTermMatchesWhoop() {
+        fun extra(s: Double) = ScoreEngine.sleepNeed(471.0, 0.0, s, 0.0).strain
+        assertEquals(5.0, extra(6.0), 1.0)
+        assertEquals(24.0, extra(13.0), 1.0)
+        assertEquals(48.0, extra(17.0), 1.0)
+        assertEquals(471.0, ScoreEngine.sleepNeed(471.0, 0.0, 0.0, 0.0).total, 1e-9)
     }
 
-    @Test fun calibrationEndsAfterSevenNights() {
-        val scored = ScoreEngine.score(days(10), profile, utc)
-        assertTrue(scored[6].isCalibrating)
-        assertFalse(scored[7].isCalibrating)
+    @Test fun sleepDebtDecaysAndIgnoresUnwornNights() {
+        val d = LocalDate.of(2026, 1, 1)
+        fun day(asleepH: Double?) = DayScores(RawDay(d, sleep = asleepH?.let { night(d, hours = it) }), sleepNeed = 8 * 3600.0)
+        assertEquals(0.296 * 120, ScoreEngine.sleepDebt(listOf(day(6.0))), 1e-6)
+        assertEquals(0.296 * 0.375 * 120, ScoreEngine.sleepDebt(listOf(day(null), day(6.0))), 1e-6)
+        assertEquals(0.0, ScoreEngine.sleepDebt(listOf(day(9.0))), 1e-9)
     }
+
+    @Test fun identicalNightsGiveTopConsistency() {
+        val d = LocalDate.of(2026, 1, 10)
+        val nights = (0 until 4).map { night(d.plusDays(it.toLong())) }
+        assertEquals(6.334 + 81.1, ScoreEngine.sleepConsistency(nights, utc)!!, 0.01)
+        assertNull(ScoreEngine.sleepConsistency(nights.take(3), utc))
+    }
+
+    @Test fun shiftedNightsLowerConsistency() {
+        val d = LocalDate.of(2026, 1, 10)
+        val nights = listOf(22, 1, 20, 23).mapIndexed { i, h -> night(d.plusDays(i.toLong()), bedHour = h, hours = 7.0) }
+        assertTrue(ScoreEngine.sleepConsistency(nights, utc)!! < 80)
+    }
+
+    @Test fun sleepPerformancePenalisesEfficiencyAndConsistency() {
+        assertEquals(75.0, ScoreEngine.sleepPerformance(360.0, 480.0, 90.0, null), 0.0) // classic ratio
+        assertEquals(100.0, ScoreEngine.sleepPerformance(480.0, 480.0, 100.0, 100.0), 0.0)
+        assertEquals(75.0, ScoreEngine.sleepPerformance(480.0, 480.0, 80.0, 50.0), 0.5)
+    }
+
+    // Pipeline
 
     @Test fun pipelineScoresEveryDayWithSleep() {
-        val scored = ScoreEngine.score(days(40) { 45.0 + (it % 5) }, profile, utc)
+        val scored = ScoreEngine.score(days(40) { 45.0 + it % 7 }, profile, utc)
         assertEquals(40, scored.size)
-        assertTrue(scored.all { it.recovery != null && it.sleepPerformance != null })
+        assertTrue(scored.drop(1).all { it.recovery != null && it.sleepPerformance != null })
         assertNotNull(ScoreEngine.bodyAge(scored, profile))
     }
 
-    @Test fun sleepNeedGrowsWithStrainAndDebt() {
-        val base = ScoreEngine.sleepNeed(profile, null, emptyList())
-        assertEquals(7.75 * 3600, base, 1e-6)
-        assertTrue(ScoreEngine.sleepNeed(profile, 18.0, emptyList()) > base)
+    @Test fun stressIsCalmAtBaselineAndHighWhenElevated() {
+        val start = Instant.parse("2026-01-01T10:00:00Z")
+        val base = ScoreEngine.CalmBaseline(70.0, 6.0)
+        val calm = ScoreEngine.stress(minutes(start, 60, 70.0), 55.0, 190.0, null, emptyList(), base)
+        assertEquals(1.0, calm.first().level, 1e-9)
+        val tense = ScoreEngine.stress(minutes(start, 60, 88.0), 55.0, 190.0, null, emptyList(), base)
+        assertTrue(tense.first().level >= 2.0)
+        val moving = ScoreEngine.stress(minutes(start, 60, 140.0), 55.0, 190.0, null, emptyList(), base)
+        assertTrue(moving.isEmpty())
     }
 }

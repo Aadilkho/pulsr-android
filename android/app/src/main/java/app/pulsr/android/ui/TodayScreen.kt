@@ -222,7 +222,7 @@ fun ActivityRow(icon: ImageVector, tint: Color, badge: String, title: String, de
 
 @Composable
 private fun Tonight(s: UiState, d: DayScores) {
-    val need = ScoreEngine.sleepNeed(s.profile, d.strain, s.window(3))
+    val need = ScoreEngine.tonightNeed(s.days, s.profile).total * 60
     val bedtime = ScoreEngine.recommendedBedtime(s.days, need)
     GlassCard {
         Eyebrow("Tonight's Sleep")

@@ -101,9 +101,30 @@ data class DayScores(
     val strengthMinutes: Double = 0.0,
     val workoutStrain: Map<String, Double> = emptyMap(),
     val stress: List<StressPoint> = emptyList(),
+    // Added for the openwhoop-calibrated engine
+    val recoveryParts: RecoveryParts? = null,      // logit-scale contributions, for the "why" view
+    val vitals: VitalsDelta? = null,               // last night vs the 7-night-half-life baseline
+    val healthFlags: List<String> = emptyList(),   // vitals off baseline together
+    val sleepNeedParts: SleepNeedParts? = null,
+    val sleepDebtMinutes: Double = 0.0,
+    val cycleStart: Instant? = null,               // sleep onset → next sleep onset
+    val cycleEnd: Instant? = null,
+    val maxHeartRate: Double = 190.0,
+    val strainRestingHR: Double = 60.0,
+    val strainLoad: Double = 0.0,
+    val cycleHeartRate: List<HeartRatePoint> = emptyList(),
 ) {
     val date: LocalDate get() = raw.date
     val latestStress: Double? get() = stress.lastOrNull()?.level
+}
+
+data class RecoveryParts(val intercept: Double, val hrv: Double, val rhr: Double, val resp: Double, val sleep: Double)
+
+data class VitalsDelta(val hrvPct: Double, val rhr: Double, val resp: Double?, val skinTemp: Double?, val baselineHrv: Double, val baselineRhr: Double, val baselineResp: Double?)
+
+/** Minutes. total = baseline + debt + strain + naps. */
+data class SleepNeedParts(val baseline: Double, val debt: Double, val strain: Double, val naps: Double) {
+    val total: Double get() = max(240.0, baseline + debt + strain + naps)
 }
 
 data class BodyAgeFactor(val name: String, val value: String, val years: Double)
@@ -118,11 +139,11 @@ data class UserProfile(
     val name: String = "",
     val age: Int = 30,
     val sex: Sex = Sex.MALE,
-    val sleepGoalHours: Double = 7.75,
+    val sleepGoalHours: Double = 7.85, // WHOOP's default sleep-need baseline is 7 h 51 m
     val maxHeartRateOverride: Int? = null,
 ) {
-    /** Tanaka et al. 2001 unless overridden. */
-    val maxHeartRate: Double get() = maxHeartRateOverride?.toDouble() ?: (208 - 0.7 * age)
+    /** Gellish et al. 2007 (what WHOOP publishes) unless overridden. */
+    val maxHeartRate: Double get() = maxHeartRateOverride?.toDouble() ?: (192 - 0.007 * age * age)
 
     val initials: String
         get() {
