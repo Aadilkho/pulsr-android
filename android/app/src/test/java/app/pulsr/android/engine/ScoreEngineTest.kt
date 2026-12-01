@@ -194,4 +194,15 @@ class ScoreEngineTest {
         val moving = ScoreEngine.stress(minutes(start, 60, 140.0), 55.0, 190.0, null, emptyList(), base)
         assertTrue(moving.isEmpty())
     }
+
+    @Test fun paceOfAgingIsDampedForShortHistories() {
+        val start = LocalDate.of(2026, 1, 1)
+        // body age falls 0.9 y over 10 weeks: must not extrapolate to an absurd pace
+        assertNull(ScoreEngine.paceOfAging((0..10).map { start.plusWeeks(it.toLong()) to 26.2 - 0.09 * it })) // < 6 months
+        val hist = (0..30).map { start.plusWeeks(it.toLong()) to 26.2 - 0.03 * it }
+        val pace = ScoreEngine.paceOfAging(hist)!!
+        assertTrue("pace $pace", pace in 0.5..1.0)
+        val flat = (0..52).map { start.plusWeeks(it.toLong()) to 30.0 }
+        assertEquals(1.0, ScoreEngine.paceOfAging(flat)!!, 1e-9)
+    }
 }

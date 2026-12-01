@@ -3,6 +3,7 @@ package app.pulsr.android.ui
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -34,57 +36,53 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Typefaces: Barlow (OFL, see third_party/Barlow-OFL.txt) — a DIN-style grotesk.
-val Barlow = FontFamily(
-    Font(R.font.barlow_regular, FontWeight.Normal),
-    Font(R.font.barlow_medium, FontWeight.Medium),
-    Font(R.font.barlow_semibold, FontWeight.SemiBold),
-    Font(R.font.barlow_bold, FontWeight.Bold),
-)
-val BarlowCondensed = FontFamily(
-    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
-    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
-)
+// Typeface: Inter (OFL, see third_party/Inter-OFL.txt), variable weight.
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun inter(w: FontWeight) = Font(R.font.inter_variable, w, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(w.weight)))
+val AppFont = FontFamily(inter(FontWeight.Normal), inter(FontWeight.Medium), inter(FontWeight.SemiBold), inter(FontWeight.Bold))
+val Barlow = AppFont
+val BarlowCondensed = AppFont
 
 /** Palette: dark slate, with green/yellow/red recovery, blue strain and a muted sleep blue. */
 object P {
-    val screen = Color(0xFF0C1114)
-    val bgTop = Color(0xFF1E282E)
-    val card = Color(0xFF172025)
-    val cardHi = Color(0xFF1F2A31)
+    val screen = Color(0xFF060918)
+    val bgTop = Color(0xFF151B3D)
+    val card = Color(0xFF121733)
+    val cardHi = Color(0xFF1A2046)
     val divider = Color.White.copy(alpha = 0.07f)
 
-    val green = Color(0xFF22E06B)
-    val yellow = Color(0xFFFFD60A)
-    val red = Color(0xFFFF3B4E)
-    val strain = Color(0xFF1A9BE8)
-    val strain2 = Color(0xFF0B6FB0)
-    val sleep = Color(0xFF86A9C4)
-    val sleep2 = Color(0xFF5D7F99)
-    val accent = Color(0xFF00E5A0)
-    val neutralBlue = Color(0xFF67AEE6)
+    val green = Color(0xFF3EE58C)
+    val yellow = Color(0xFFFFD43B)
+    val red = Color(0xFFFF4D6A)
+    val strain = Color(0xFF4DA3FF)
+    val strain2 = Color(0xFF2B6FE0)
+    val sleep = Color(0xFF8F9BFF)
+    val sleep2 = Color(0xFF6672E8)
+    val accent = Color(0xFF7CE7C9)
+    val neutralBlue = Color(0xFF7FB2FF)
+    val orange = Color(0xFFFFA24D)
 
-    val stressLow = Color(0xFF67AEE6)
-    val stressMid = Color(0xFFFFB020)
-    val stressHigh = Color(0xFFFF5A3C)
+    val stressLow = Color(0xFF7FB2FF)
+    val stressMid = Color(0xFFFFB547)
+    val stressHigh = Color(0xFFFF6B4D)
     val helps = green
-    val hurts = Color(0xFFFF8A3D)
-    val track = Color.White.copy(alpha = 0.08f)
+    val hurts = Color(0xFFFF8F5A)
+    val track = Color.White.copy(alpha = 0.07f)
 
-    val awake = Color(0xFFE8E2D4)
-    val rem = Color(0xFF9FC3E0)
-    val light = Color(0xFF6E92AE)
-    val deep = Color(0xFF3E5D78)
-    val journal = Color(0xFF8E9BFF)
+    val awake = Color(0xFFF1E6D0)
+    val rem = Color(0xFFB7A8FF)
+    val light = Color(0xFF7F8CFF)
+    val deep = Color(0xFF4B47C9)
+    val journal = Color(0xFFB08CFF)
 
-    val text = Color(0xFFFFFFFF)
-    val secondary = Color(0xFF8C9AA3)
-    val tertiary = Color(0xFF5E6B73)
-    val glass = card
-    val glassBorder = divider
+    val text = Color(0xFFF5F6FF)
+    val secondary = Color(0xFF9AA0C3)
+    val tertiary = Color(0xFF5F6690)
+    val glass = Color.White.copy(alpha = 0.055f)
+    val glassBorder = Color.White.copy(alpha = 0.09f)
 
     /** Heart-rate-reserve zones 0–5. */
-    val zones = listOf(Color(0xFF3A4750), Color(0xFF67AEE6), Color(0xFF1A9BE8), Color(0xFF22E06B), Color(0xFFFFB020), Color(0xFFFF3B4E))
+    val zones = listOf(Color(0xFF3B4170), Color(0xFF7FB2FF), Color(0xFF4DA3FF), Color(0xFF3EE58C), Color(0xFFFFA24D), Color(0xFFFF4D6A))
 
     fun recovery(v: Double?): Color = when (v?.let { RecoveryZone.of(it) }) {
         RecoveryZone.GREEN -> green
@@ -117,13 +115,19 @@ fun PulsrTheme(content: @Composable () -> Unit) {
     }
 }
 
-/** Screen background: a quiet slate gradient. [accent] adds a faint wash at the top. */
+/** Screen background: deep indigo night sky with a faint starfield and a soft glow in [accent]. */
 @Composable
-fun AuroraBackground(accent: Color, secondary: Color = P.strain2, content: @Composable BoxScope.() -> Unit) {
+fun AuroraBackground(accent: Color, secondary: Color = P.sleep2, content: @Composable BoxScope.() -> Unit) {
+    val stars = remember {
+        val r = java.util.Random(7)
+        List(90) { Triple(r.nextFloat(), r.nextFloat(), 0.4f + r.nextFloat() * 1.2f) }
+    }
     Box(Modifier.fillMaxSize().background(P.screen)) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.verticalGradient(0f to P.bgTop, 0.55f to P.screen))
-            drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent), Offset(size.width / 2, 0f), size.width))
+            drawRect(Brush.verticalGradient(0f to P.bgTop, 0.5f to Color(0xFF0B0F27), 1f to P.screen))
+            for ((x, y, r) in stars) drawCircle(Color.White.copy(alpha = 0.10f + 0.25f * (r - 0.4f) / 1.2f), r.dp.toPx() * 0.8f, Offset(x * size.width, y * size.height * 0.7f))
+            drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), Offset(size.width * 0.5f, size.height * 0.12f), size.width * 0.75f), size.width * 0.75f, Offset(size.width * 0.5f, size.height * 0.12f))
+            drawCircle(Brush.radialGradient(listOf(secondary.copy(alpha = 0.10f), Color.Transparent), Offset(size.width * 0.9f, size.height * 0.55f), size.width * 0.6f), size.width * 0.6f, Offset(size.width * 0.9f, size.height * 0.55f))
         }
         content()
     }
@@ -137,12 +141,13 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(22.dp)
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (tint != null) Brush.verticalGradient(listOf(tint.copy(alpha = 0.10f), P.card)) else SolidColor(P.card))
+            .background(Brush.verticalGradient(listOf((tint ?: Color.White).copy(alpha = if (tint != null) 0.13f else 0.075f), Color.White.copy(alpha = 0.035f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))), shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -171,7 +176,7 @@ fun SectionHeader(title: String, trailing: String? = null, onClick: (() -> Unit)
 /** Condensed bold numerals. */
 @Composable
 fun Num(text: String, size: TextUnit = 32.sp, color: Color = P.text, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) {
-    Text(text, color = color, fontFamily = BarlowCondensed, fontWeight = weight, fontSize = size, letterSpacing = 0.sp, modifier = modifier, lineHeight = size)
+    Text(text, color = color, fontFamily = AppFont, fontWeight = if (weight == FontWeight.Bold) FontWeight.SemiBold else weight, fontSize = size, letterSpacing = (-0.03 * size.value).sp, modifier = modifier, lineHeight = size)
 }
 
 @Composable
@@ -195,7 +200,15 @@ fun ScoreRing(progress: Double, color: Color, modifier: Modifier = Modifier, str
         Canvas(Modifier.fillMaxSize().padding(stroke / 2)) {
             val w = stroke.toPx()
             drawArc(P.track, 0f, 360f, false, style = Stroke(w))
-            if (shown > 0.001f) drawArc(color, -90f, 360f * shown, false, style = Stroke(w, cap = StrokeCap.Round))
+            if (shown > 0.001f) {
+                rotate(-90f) {
+                    drawArc(color.copy(alpha = 0.18f), 0f, 360f * shown, false, style = Stroke(w * 2.2f, cap = StrokeCap.Round))
+                    drawArc(
+                        Brush.sweepGradient(0f to color.copy(alpha = 0.55f), shown to color, 1f to color, center = center),
+                        0f, 360f * shown, false, style = Stroke(w, cap = StrokeCap.Round),
+                    )
+                }
+            }
             if (marker != null) {
                 val a = (marker * 2 * PI - PI / 2).toFloat()
                 val r = size.minDimension / 2
@@ -244,7 +257,8 @@ fun Delta(change: Double?, text: String, higherIsBetter: Boolean?, modifier: Mod
 @Composable
 fun StatTile(label: String, value: String, unit: String?, change: Double?, changeText: String, higherIsBetter: Boolean?, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(P.card).clickable(onClick = onClick).padding(14.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(color))
@@ -338,13 +352,38 @@ fun Chip(text: String, color: Color) {
 /** Selectable pill row (1W / 1M / 6M, metric pickers). */
 @Composable
 fun Pills(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.clip(RoundedCornerShape(10.dp)).background(P.card).padding(3.dp)) {
+    Row(modifier.clip(RoundedCornerShape(14.dp)).background(P.glass).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             Text(
                 o, color = if (i == selected) P.screen else P.secondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (i == selected) P.text else Color.Transparent)
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (i == selected) P.text else Color.Transparent)
                     .clickable { onSelect(i) }.padding(vertical = 7.dp),
             )
         }
+    }
+}
+
+/** Three concentric gradient rings (outer → inner): recovery, strain, sleep — the "stack" view. */
+@Composable
+fun NestedRings(recovery: Double?, strain: Double, sleep: Double?, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
+    val r by animateFloatAsState(((recovery ?: 0.0) / 100).toFloat(), tween(1000, easing = FastOutSlowInEasing), label = "r")
+    val s by animateFloatAsState((strain / 21).toFloat().coerceIn(0f, 1f), tween(1100, easing = FastOutSlowInEasing), label = "s")
+    val l by animateFloatAsState(((sleep ?: 0.0) / 100).toFloat(), tween(1200, easing = FastOutSlowInEasing), label = "l")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.minDimension * 0.075f
+            val gap = w * 1.35f
+            listOf(Triple(r, P.recovery(recovery), Color(0xFF3EE5C0)), Triple(s, P.orange, Color(0xFFFFD06B)), Triple(l, P.sleep, Color(0xFF6E86FF))).forEachIndexed { i, (v, c, c2) ->
+                val inset = w / 2 + i * gap
+                val tl = Offset(inset, inset)
+                val sz = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
+                drawArc(c.copy(alpha = 0.10f), 0f, 360f, false, tl, sz, style = Stroke(w))
+                if (v > 0.001f) rotate(-90f) {
+                    drawArc(c.copy(alpha = 0.20f), 0f, 360f * v, false, tl, sz, style = Stroke(w * 1.9f, cap = StrokeCap.Round))
+                    drawArc(Brush.sweepGradient(0f to c2, v to c, 1f to c, center = center), 0f, 360f * v, false, tl, sz, style = Stroke(w, cap = StrokeCap.Round))
+                }
+            }
+        }
+        content()
     }
 }

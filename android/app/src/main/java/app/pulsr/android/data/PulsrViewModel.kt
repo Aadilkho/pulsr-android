@@ -23,6 +23,8 @@ import java.time.LocalDate
 data class UiState(
     val days: List<DayScores> = emptyList(),
     val bodyAge: BodyAgeResult? = null,
+    val bodyAgeHistory: List<Pair<java.time.LocalDate, Double>> = emptyList(),
+    val ringStack: Boolean = false,
     val selectedIndex: Int = 0,
     val isLoading: Boolean = false,
     val loadMillis: Long = 0,
@@ -56,6 +58,7 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         UiState(
             profile = profiles.load(),
             onboarded = profiles.onboarded,
+            ringStack = profiles.ringStack,
             historyDays = profiles.historyDays,
             sdkStatus = HealthConnectSource.status(app),
             journal = journalStore.all(),
@@ -138,6 +141,7 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 days = scored,
                 bodyAge = bodyAge,
+                bodyAgeHistory = ScoreEngine.bodyAgeHistory(scored, profile),
                 selectedIndex = if (selectLast) scored.size - 1 else it.selectedIndex.coerceIn(0, scored.size - 1),
             )
         }
@@ -173,6 +177,11 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         profiles.historyDays = n
         _state.update { it.copy(historyDays = n) }
         load()
+    }
+
+    fun toggleRingStyle() {
+        profiles.ringStack = !profiles.ringStack
+        _state.update { it.copy(ringStack = profiles.ringStack) }
     }
 
     fun finishOnboarding() {

@@ -357,6 +357,41 @@ fun BodyAgeScreen(s: UiState, onBack: () -> Unit) {
                 color = P.secondary, fontSize = 14.sp,
             )
         }
+        val pace = ScoreEngine.paceOfAging(s.bodyAgeHistory)
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Eyebrow("Pace of aging")
+                    Num(pace?.let { "%.1f×".format(it) } ?: "–", 34.sp, pace?.let { if (it <= 1.0) P.green else P.hurts } ?: P.secondary)
+                }
+                Secondary(
+                    when {
+                        pace == null -> "Needs 6 months of history. Set History to 180+ days in Settings."
+                        pace < 0.95 -> "You're aging slower than the calendar."
+                        pace <= 1.05 -> "You're aging in step with the calendar."
+                        else -> "You're aging faster than the calendar."
+                    }, size = 13.sp, modifier = Modifier.weight(1.3f),
+                )
+            }
+            if (s.bodyAgeHistory.size >= 2) {
+                Spacer(Modifier.height(12.dp))
+                TrendLine(s.bodyAgeHistory.map { it.second }, P.green, Modifier.fillMaxWidth().height(120.dp), format = { it.oneDecimal() }, baseline = age.chronological, dates = s.bodyAgeHistory.map { it.first })
+                Secondary("Weekly body age · dashed line is your actual age", size = 11.sp)
+            }
+        }
+        val projected = age.bodyAge + 20 * (pace ?: 1.0)
+        SectionHeader("In 20 years")
+        GlassCard {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Num(projected.oneDecimal(), 40.sp, if (projected <= age.chronological + 20) P.green else P.hurts)
+                Secondary("  body age at ${age.chronological.toInt() + 20}", size = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+            }
+            val diff = age.chronological + 20 - projected
+            Secondary((if (diff >= 0) "%.1f years younger".format(diff) else "%.1f years older".format(-diff)) + " than your age then, if nothing changes.", size = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            ProjectionChart(age.chronological, age.bodyAge, pace ?: 1.0, Modifier.fillMaxWidth().height(150.dp))
+            Secondary("A projection from your current pace — shading is its likely range. Until there are 6 months of history it assumes a normal 1× pace. Habits change it.", size = 11.sp)
+        }
         SectionHeader("What moves it", "years")
         GlassCard(padding = 14.dp) {
             age.factors.forEach { f ->

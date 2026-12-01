@@ -29,3 +29,13 @@ The Android port scores Health Connect data (written by the Zepp app from an Ama
 ## Bug found along the way
 
 `floor((x − 0.4)·10)` puts exactly 50 % HRR in zone 0, because `(0.5 − 0.4)·10 = 0.999…` in floating point. We add an epsilon (covered by `zonesAreHeartRateReserve`).
+
+## Body age and pace of aging (our own estimate, not WHOOP-fitted)
+
+- **Body age** = actual age + the sum of per-factor year offsets vs population norms (VO₂ max, resting HR, HRV, sleep duration and consistency, steps, zone 1–2 minutes), over the last 30 days, clamped to ±12 years.
+- **Pace of aging** = 1 + the least-squares slope of weekly body age (years per year), shrunk by `span / (span + 1 year)` and clamped to 0.5–1.5×. It needs 26 weeks of history, like WHOOP's 6-month window. Ten weeks of noise once extrapolated to a body age of 5 at 47, which is why the guard exists.
+- **In 20 years** = body age + 20 × pace (1× until a pace exists).
+
+## Visual design
+
+Inspired by [Aura](https://github.com/gdorgian/aura) (glass cards, night-sky background, nested rings, coach note). Aura is PolyForm Noncommercial and ships no source; only the visual ideas were used. Typeface: Inter (OFL, `android/third_party/Inter-OFL.txt`).

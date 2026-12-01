@@ -447,6 +447,36 @@ object ScoreEngine {
         return BodyAgeResult(age, age + delta, factors.sortedBy { it.years })
     }
 
+    /** Body age recomputed weekly (each from the 30 days before it), oldest first. */
+    fun bodyAgeHistory(days: List<DayScores>, profile: UserProfile): List<Pair<LocalDate, Double>> {
+        val out = mutableListOf<Pair<LocalDate, Double>>()
+        var i = days.size - 1
+        while (i >= 13) {
+            bodyAge(days.subList(0, i + 1), profile)?.let { out += days[i].date to it.bodyAge }
+            i -= 7
+        }
+        return out.reversed()
+    }
+
+    /**
+     * Pace of aging: body-age years gained per calendar year. History is computed at a fixed
+     * chronological age, so its slope is the drift on top of normal aging: pace = 1 + slope,
+     * with the slope shrunk toward 0 by span/(span + 1 year) so a few weeks of noise cannot be
+     * extrapolated, and kept to a plausible 0.5–1.5×. Null under 26 weeks (WHOOP also uses 6 months).
+     */
+    fun paceOfAging(history: List<Pair<LocalDate, Double>>): Double? {
+        if (history.size < 26) return null
+        val xs = history.map { (it.first.toEpochDay() - history.first().first.toEpochDay()) / 365.25 }
+        val ys = history.map { it.second }
+        val mx = xs.average(); val my = ys.average()
+        val sxx = xs.sumOf { (it - mx).pow(2) }
+        if (sxx <= 0) return null
+        val slope = xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) } / sxx
+        val span = xs.last()
+        val w = span / (span + 1.0)
+        return (1 + w * slope).clamped(0.5, 1.5)
+    }
+
     // MARK: Helpers
 
     fun median(values: List<Double>): Double? {

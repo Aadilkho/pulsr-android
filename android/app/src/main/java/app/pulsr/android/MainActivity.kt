@@ -93,7 +93,7 @@ fun PulsrApp(vm: PulsrViewModel) {
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (route in tabs.map { it.first }) {
-                NavigationBar(containerColor = Color(0xFF0A0E10), tonalElevation = 0.dp) {
+                NavigationBar(containerColor = Color(0xFF0A0E24), tonalElevation = 0.dp) {
                     tabs.forEach { (r, label, icon) ->
                         NavigationBarItem(
                             selected = route == r,
@@ -119,7 +119,7 @@ fun PulsrApp(vm: PulsrViewModel) {
             composable("today") {
                 if (!s.hasPermissions && !s.isLoading && s.days.isEmpty()) {
                     OnboardingScreen(s, { permissionLauncher.launch(HealthConnectSource.permissions) }, activity::openHealthConnect, vm::updateProfile) {}
-                } else TodayScreen(s, vm::step, vm::load, open)
+                } else TodayScreen(s, vm::step, vm::load, open, vm::toggleRingStyle)
             }
             composable("healthTab") { HealthTabScreen(s, open) }
             composable("trends") { TrendsScreen(s) }

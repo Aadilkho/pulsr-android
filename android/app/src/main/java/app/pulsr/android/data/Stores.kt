@@ -33,6 +33,10 @@ class ProfileStore(context: Context) {
         get() = prefs.getBoolean("onboarded", false)
         set(v) = prefs.edit().putBoolean("onboarded", v).apply()
 
+    var ringStack: Boolean
+        get() = prefs.getBoolean("ringStack", false)
+        set(v) = prefs.edit().putBoolean("ringStack", v).apply()
+
     var historyDays: Int
         get() = prefs.getInt("historyDays", 90)
         set(v) = prefs.edit().putInt("historyDays", v).apply()

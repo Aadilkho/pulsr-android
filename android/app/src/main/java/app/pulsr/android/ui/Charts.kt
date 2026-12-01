@@ -338,3 +338,35 @@ fun StageBreakdown(session: SleepSession) {
 fun dayStartOf(d: DayScores, zone: ZoneId = ZoneId.systemDefault()): Instant = d.date.atStartOfDay(zone).toInstant()
 
 fun Double.hoursMinutesText(): String { val m = (this / 60).toInt(); return "%d:%02d".format(m / 60, m % 60) }
+
+/** Body age vs actual age over the next 20 years at the given pace, with a widening likely-range band. */
+@Composable
+fun ProjectionChart(actual: Double, body: Double, pace: Double, modifier: Modifier = Modifier) {
+    val tm = rememberTextMeasurer()
+    Canvas(modifier) {
+        val labelH = 16.dp.toPx(); val labelW = 30.dp.toPx()
+        val h = size.height - labelH; val w = size.width - labelW
+        val lo = minOf(actual, body, body + 20 * pace - 2.4) - 3; val hi = maxOf(actual + 20, body + 20 * pace + 2.4) + 3
+        fun x(yr: Double) = (yr / 20 * w).toFloat()
+        fun y(v: Double) = (h * (1 - (v - lo) / (hi - lo))).toFloat()
+        gridLines(h)
+        val band = Path().apply {
+            moveTo(x(0.0), y(body))
+            for (yr in 0..20) lineTo(x(yr.toDouble()), y(body + yr * pace + 0.12 * yr))
+            for (yr in 20 downTo 0) lineTo(x(yr.toDouble()), y(body + yr * pace - 0.12 * yr))
+            close()
+        }
+        drawPath(band, P.green.copy(alpha = 0.15f))
+        drawLine(Color.White.copy(alpha = 0.5f), Offset(x(0.0), y(actual)), Offset(x(20.0), y(actual + 20)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+        drawLine(P.green, Offset(x(0.0), y(body)), Offset(x(20.0), y(body + 20 * pace)), 2.5.dp.toPx(), StrokeCap.Round)
+        drawCircle(P.green, 4.dp.toPx(), Offset(x(20.0), y(body + 20 * pace)))
+        listOf("Now" to 0.0, "+10 yr" to 10.0, "+20 yr" to 20.0).forEach { (t, yr) ->
+            val m = tm.measure(t, axisStyle)
+            drawText(m, topLeft = Offset((x(yr) - m.size.width / 2).coerceIn(0f, w - m.size.width), h + 2.dp.toPx()))
+        }
+        listOf(lo + 3, hi - 3).forEach { v ->
+            val m = tm.measure("%.0f".format(v), axisStyle)
+            drawText(m, topLeft = Offset(size.width - m.size.width, (y(v) - m.size.height / 2).coerceIn(0f, h - m.size.height)))
+        }
+    }
+}
