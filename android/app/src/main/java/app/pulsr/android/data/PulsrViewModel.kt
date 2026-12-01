@@ -1,0 +1,158 @@
+package app.pulsr.android.data
+
+import android.app.Application
+import android.util.Log
+import androidx.health.connect.client.HealthConnectClient
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.pulsr.android.engine.ScoreEngine
+import app.pulsr.android.model.BodyAgeResult
+import app.pulsr.android.model.DayScores
+import app.pulsr.android.model.RawDay
+import app.pulsr.android.model.UserProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+
+data class UiState(
+    val days: List<DayScores> = emptyList(),
+    val bodyAge: BodyAgeResult? = null,
+    val selectedIndex: Int = 0,
+    val isLoading: Boolean = false,
+    val loadMillis: Long = 0,
+    val error: String? = null,
+    val profile: UserProfile = UserProfile(),
+    val onboarded: Boolean = false,
+    val historyDays: Int = 90,
+    val sdkStatus: Int = HealthConnectClient.SDK_UNAVAILABLE,
+    val hasPermissions: Boolean = false,
+    val hasHistoryPermission: Boolean = false,
+    val journal: Map<String, Map<String, Boolean>> = emptyMap(),
+    val diagnostics: List<Triple<String, Int, Instant?>> = emptyList(),
+) {
+    val selected: DayScores? get() = days.getOrNull(selectedIndex)
+    val isToday: Boolean get() = selectedIndex == days.size - 1
+
+    /** Days up to and including the selected one, newest last. */
+    fun window(count: Int): List<DayScores> {
+        if (days.isEmpty()) return emptyList()
+        val end = minOf(selectedIndex, days.size - 1)
+        return days.subList(maxOf(0, end - count + 1), end + 1)
+    }
+}
+
+class PulsrViewModel(app: Application) : AndroidViewModel(app) {
+    private val profiles = ProfileStore(app)
+    private val journalStore = JournalStore(app)
+    private var rawDays: List<RawDay> = emptyList()
+    private val _state = MutableStateFlow(
+        UiState(
+            profile = profiles.load(),
+            onboarded = profiles.onboarded,
+            historyDays = profiles.historyDays,
+            sdkStatus = HealthConnectSource.status(app),
+            journal = journalStore.all(),
+        )
+    )
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val source: HealthConnectSource? by lazy {
+        if (_state.value.sdkStatus == HealthConnectClient.SDK_AVAILABLE) HealthConnectSource(app) else null
+    }
+
+    /** Called on start and after the permission dialog returns. */
+    fun refresh() {
+        val src = source ?: return
+        viewModelScope.launch {
+            val granted = runCatching { src.grantedPermissions() }.getOrDefault(emptySet())
+            val core = HealthConnectSource.permissions - androidx.health.connect.client.permission.HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+            val hasCore = granted.containsAll(core)
+            _state.update {
+                it.copy(
+                    hasPermissions = hasCore,
+                    hasHistoryPermission = androidx.health.connect.client.permission.HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in granted,
+                )
+            }
+            if (granted.isNotEmpty()) load()
+        }
+    }
+
+    fun load() {
+        val src = source ?: return
+        if (_state.value.isLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true) }
+            val t0 = System.currentTimeMillis()
+            try {
+                rawDays = withContext(Dispatchers.IO) { src.loadDays(_state.value.historyDays) }
+                val ms = System.currentTimeMillis() - t0
+                Log.i("Pulsr", "Loaded ${rawDays.size} days in $ms ms; " +
+                    "hrv=${rawDays.count { it.hrv != null }} sleep=${rawDays.count { it.sleep != null }} " +
+                    "rhr=${rawDays.count { it.restingHR != null }} hrMinutes=${rawDays.sumOf { it.heartRate.size }}")
+                _state.update { it.copy(error = null, loadMillis = ms) }
+                rescore(selectLast = true)
+            } catch (e: Exception) {
+                Log.e("Pulsr", "load failed", e)
+                _state.update { it.copy(error = e.message ?: e.toString()) }
+            } finally {
+                _state.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    private suspend fun rescore(selectLast: Boolean = false) {
+        if (rawDays.isEmpty()) return
+        val profile = _state.value.profile
+        val scored = withContext(Dispatchers.Default) { ScoreEngine.score(rawDays, profile) }
+        val bodyAge = ScoreEngine.bodyAge(scored, profile)
+        _state.update {
+            it.copy(
+                days = scored,
+                bodyAge = bodyAge,
+                selectedIndex = if (selectLast) scored.size - 1 else it.selectedIndex.coerceIn(0, scored.size - 1),
+            )
+        }
+    }
+
+    fun loadDiagnostics() {
+        val src = source ?: return
+        viewModelScope.launch {
+            val d = withContext(Dispatchers.IO) { src.diagnostics() }
+            _state.update { it.copy(diagnostics = d) }
+        }
+    }
+
+    fun step(delta: Int) = _state.update {
+        it.copy(selectedIndex = (it.selectedIndex + delta).coerceIn(0, maxOf(it.days.size - 1, 0)))
+    }
+
+    fun select(index: Int) = _state.update { it.copy(selectedIndex = index.coerceIn(0, maxOf(it.days.size - 1, 0))) }
+
+    fun updateProfile(p: UserProfile) {
+        profiles.save(p)
+        _state.update { it.copy(profile = p) }
+        viewModelScope.launch { rescore() }
+    }
+
+    fun setHistoryDays(n: Int) {
+        profiles.historyDays = n
+        _state.update { it.copy(historyDays = n) }
+        load()
+    }
+
+    fun finishOnboarding() {
+        profiles.onboarded = true
+        _state.update { it.copy(onboarded = true) }
+    }
+
+    fun setJournal(behavior: String, value: Boolean?) {
+        val date = _state.value.selected?.date ?: java.time.LocalDate.now()
+        journalStore.set(behavior, date, value)
+        _state.update { it.copy(journal = journalStore.all()) }
+    }
+}

@@ -1,0 +1,97 @@
+package app.pulsr.android.data
+
+import android.content.Context
+import app.pulsr.android.model.DayScores
+import app.pulsr.android.model.Sex
+import app.pulsr.android.model.UserProfile
+import org.json.JSONObject
+import java.time.LocalDate
+
+/** Profile and settings, kept in private SharedPreferences on the phone. */
+class ProfileStore(context: Context) {
+    private val prefs = context.getSharedPreferences("pulsr", Context.MODE_PRIVATE)
+
+    fun load(): UserProfile = UserProfile(
+        name = prefs.getString("name", "") ?: "",
+        age = prefs.getInt("age", 30),
+        sex = runCatching { Sex.valueOf(prefs.getString("sex", "MALE")!!) }.getOrDefault(Sex.MALE),
+        sleepGoalHours = prefs.getFloat("sleepGoal", 7.75f).toDouble(),
+        maxHeartRateOverride = prefs.getInt("maxHr", 0).takeIf { it > 0 },
+    )
+
+    fun save(p: UserProfile) {
+        prefs.edit()
+            .putString("name", p.name)
+            .putInt("age", p.age)
+            .putString("sex", p.sex.name)
+            .putFloat("sleepGoal", p.sleepGoalHours.toFloat())
+            .putInt("maxHr", p.maxHeartRateOverride ?: 0)
+            .apply()
+    }
+
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(v) = prefs.edit().putBoolean("onboarded", v).apply()
+
+    var historyDays: Int
+        get() = prefs.getInt("historyDays", 90)
+        set(v) = prefs.edit().putInt("historyDays", v).apply()
+}
+
+data class Behavior(val id: String, val title: String)
+
+val BEHAVIORS = listOf(
+    Behavior("alcohol", "Alcohol"),
+    Behavior("caffeine_late", "Caffeine after 2 PM"),
+    Behavior("late_meal", "Late meal"),
+    Behavior("hydrated", "Well hydrated"),
+    Behavior("phone_in_bed", "Phone in bed"),
+    Behavior("read_in_bed", "Read in bed"),
+    Behavior("meditation", "Meditation"),
+    Behavior("stretching", "Stretching / mobility"),
+    Behavior("morning_light", "Morning sunlight"),
+    Behavior("sauna", "Sauna"),
+    Behavior("cold", "Cold exposure"),
+    Behavior("work_late", "Worked late"),
+    Behavior("magnesium", "Magnesium"),
+)
+
+/** Yes/no answers per day ("yyyy-MM-dd" → behavior → answer), stored as JSON in private prefs. */
+class JournalStore(context: Context) {
+    private val prefs = context.getSharedPreferences("pulsr.journal", Context.MODE_PRIVATE)
+
+    fun all(): Map<String, Map<String, Boolean>> {
+        val json = JSONObject(prefs.getString("entries", "{}") ?: "{}")
+        return json.keys().asSequence().associateWith { day ->
+            val o = json.getJSONObject(day)
+            o.keys().asSequence().associateWith { o.getBoolean(it) }
+        }
+    }
+
+    fun set(behavior: String, date: LocalDate, value: Boolean?) {
+        val json = JSONObject(prefs.getString("entries", "{}") ?: "{}")
+        val day = json.optJSONObject(date.toString()) ?: JSONObject()
+        if (value == null) day.remove(behavior) else day.put(behavior, value)
+        json.put(date.toString(), day)
+        prefs.edit().putString("entries", json.toString()).apply()
+    }
+
+    data class Impact(val behavior: Behavior, val percent: Double, val samples: Int)
+
+    companion object {
+        /** Compares next-day recovery after "yes" vs "no" days. Needs at least 3 of each. */
+        fun impacts(entries: Map<String, Map<String, Boolean>>, days: List<DayScores>): List<Impact> {
+            val recoveryByDay = days.mapNotNull { d -> d.recovery?.let { d.date to it } }.toMap()
+            return BEHAVIORS.mapNotNull { b ->
+                val yes = mutableListOf<Double>(); val no = mutableListOf<Double>()
+                for (d in days) {
+                    val answer = entries[d.date.toString()]?.get(b.id) ?: continue
+                    val recovery = recoveryByDay[d.date.plusDays(1)] ?: continue
+                    if (answer) yes += recovery else no += recovery
+                }
+                if (yes.size < 3 || no.size < 3) null
+                else Impact(b, (yes.average() - no.average()) / maxOf(no.average(), 1.0) * 100, yes.size + no.size)
+            }.sortedByDescending { it.percent }
+        }
+    }
+}
