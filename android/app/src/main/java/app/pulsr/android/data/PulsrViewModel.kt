@@ -120,9 +120,21 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val place = if (mode == WeatherMode.LOCATION) locationPlace() else _state.value.weatherPlace ?: return@launch
             runCatching { withContext(Dispatchers.IO) { WeatherClient.current(place) } }
-                .onSuccess { cur -> _state.update { it.copy(weather = cur, weatherError = null) } }
+                .onSuccess { cur -> if (!previewing) _state.update { it.copy(weather = cur, weatherError = null) } }
                 .onFailure { e -> Log.w("Pulsr", "weather failed", e); _state.update { it.copy(weatherError = "Couldn't reach the weather service.") } }
         }
+    }
+
+    private var previewing = false
+
+    /**
+     * Shows [sky] instead of the real weather until the app restarts, for checking each animation:
+     * `adb shell am start -n app.pulsr.android/.MainActivity --es sky RAIN --ez day false`.
+     */
+    fun previewWeather(sky: Sky, day: Boolean) {
+        previewing = true
+        val place = _state.value.weather?.place ?: "Preview"
+        _state.update { it.copy(weather = Weather(sky, day, it.weather?.temperatureC ?: 18.0, place, System.currentTimeMillis())) }
     }
 
     /**

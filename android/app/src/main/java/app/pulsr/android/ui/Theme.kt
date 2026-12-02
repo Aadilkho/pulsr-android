@@ -143,7 +143,7 @@ fun AuroraBackground(accent: Color, secondary: Color = P.sleep2, weather: app.pu
     Box(Modifier.fillMaxSize().background(P.screen)) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Brush.verticalGradient(0f to P.bgTop, 0.5f to P.bgMid, 1f to P.screen))
-            if (!P.isLight) for ((x, y, r) in stars) drawCircle(Color.White.copy(alpha = 0.10f + 0.25f * (r - 0.4f) / 1.2f), r.dp.toPx() * 0.8f, Offset(x * size.width, y * size.height * 0.7f))
+            if (!P.isLight && starsVisible(weather)) for ((x, y, r) in stars) drawCircle(Color.White.copy(alpha = 0.10f + 0.25f * (r - 0.4f) / 1.2f), r.dp.toPx() * 0.8f, Offset(x * size.width, y * size.height * 0.7f))
             drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), Offset(size.width * 0.5f, size.height * 0.12f), size.width * 0.75f), size.width * 0.75f, Offset(size.width * 0.5f, size.height * 0.12f))
             drawCircle(Brush.radialGradient(listOf(secondary.copy(alpha = 0.10f), Color.Transparent), Offset(size.width * 0.9f, size.height * 0.55f), size.width * 0.6f), size.width * 0.6f, Offset(size.width * 0.9f, size.height * 0.55f))
         }

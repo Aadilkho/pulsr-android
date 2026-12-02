@@ -55,6 +55,19 @@ class MainActivity : ComponentActivity() {
                 PulsrApp(vm)
             }
         }
+        applyWeatherPreview(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        applyWeatherPreview(intent)
+    }
+
+    /** `--es sky RAIN --ez day false` from adb previews a weather animation. */
+    private fun applyWeatherPreview(i: Intent?) {
+        val name = i?.getStringExtra("sky") ?: return
+        val sky = runCatching { app.pulsr.android.data.Sky.valueOf(name.uppercase()) }.getOrNull() ?: return
+        vm.previewWeather(sky, i.getBooleanExtra("day", true))
     }
 
     fun openHealthConnect() {
