@@ -2,6 +2,8 @@ package app.pulsr.android.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,6 +31,9 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** (current page, page count) when a detail screen sits in a swipeable pager. */
+val LocalPagerDots = androidx.compose.runtime.compositionLocalOf<Pair<Int, Int>?> { null }
+
 @Composable
 fun DetailScaffold(title: String, accent: Color, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onBack)
@@ -38,6 +43,13 @@ fun DetailScaffold(title: String, accent: Color, onBack: () -> Unit, content: @C
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = P.text) }
                 Text(title.uppercase(), color = P.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(48.dp))
+            }
+            LocalPagerDots.current?.let { (page, count) ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center) {
+                    repeat(count) { i ->
+                        Box(Modifier.padding(horizontal = 3.dp).size(if (i == page) 16.dp else 6.dp, 6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (i == page) accent else P.tertiary))
+                    }
+                }
             }
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp),
@@ -87,6 +99,29 @@ fun RecoveryScreen(s: UiState, onBack: () -> Unit) {
         HeroRing((d.recovery ?: 0.0) / 100, color, d.recovery?.roundToInt()?.toString() ?: "–", if (d.recovery != null) "%" else null, title,
             if (d.isCalibrating) "Calibrating — scores settle after 3 nights" else d.date.format(dateFmt))
         InsightCallout(body)
+
+        SectionHeader("Last 24 hours", "heart rate")
+        GlassCard {
+            val end = if (s.isToday) java.time.Instant.now() else d.date.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+            val pts = s.window(2).flatMap { it.raw.heartRate }
+            Last24hChart(pts, end, d.raw.sleep, d.raw.restingHR, d.raw.hrv, Modifier.fillMaxWidth().height(170.dp))
+            Spacer(Modifier.height(10.dp))
+            val inRange = pts.filter { it.time.isAfter(end.minusSeconds(86400)) && !it.time.isAfter(end) }
+            val sleepPts = d.raw.sleep?.let { sl -> inRange.filter { sl.contains(it.time) } }.orEmpty()
+            Row {
+                listOf(
+                    "Lowest" to inRange.minOfOrNull { it.bpm },
+                    "Avg asleep" to sleepPts.map { it.bpm }.average().takeIf { !it.isNaN() },
+                    "Avg awake" to (inRange - sleepPts.toSet()).map { it.bpm }.average().takeIf { !it.isNaN() },
+                    "Highest" to inRange.maxOfOrNull { it.bpm },
+                ).forEach { (n, v) ->
+                    Column(Modifier.weight(1f)) {
+                        Num(v?.roundToInt()?.toString() ?: "–", 20.sp)
+                        Text(n.uppercase(), color = P.secondary, fontSize = 10.sp, letterSpacing = 1.sp)
+                    }
+                }
+            }
+        }
 
         val parts = d.recoveryParts
         val v = d.vitals

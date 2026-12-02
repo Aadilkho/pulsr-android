@@ -370,3 +370,57 @@ fun ProjectionChart(actual: Double, body: Double, pace: Double, modifier: Modifi
         }
     }
 }
+
+/**
+ * Heart rate over the 24 hours ending at [end]: sleep shaded, resting heart rate dashed, and the
+ * overnight HRV called out on the sleep band.
+ */
+@Composable
+fun Last24hChart(points: List<HeartRatePoint>, end: Instant, sleep: SleepSession?, restingHR: Double?, hrv: Double?, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
+    val tm = rememberTextMeasurer()
+    val start = end.minusSeconds(24 * 3600)
+    val pts = points.filter { !it.time.isBefore(start) && !it.time.isAfter(end) }.sortedBy { it.time }
+    Canvas(modifier) {
+        val labelH = 16.dp.toPx(); val labelW = 30.dp.toPx()
+        val h = size.height - labelH; val w = size.width - labelW
+        fun x(t: Instant) = ((t.epochSecond - start.epochSecond) / 86400f * w).coerceIn(0f, w)
+        if (pts.size < 2) return@Canvas
+        val lo = minOf(pts.minOf { it.bpm }, restingHR ?: 999.0) - 4
+        val hi = pts.maxOf { it.bpm } + 4
+        fun y(b: Double) = (h * (1 - (b - lo) / (hi - lo))).toFloat()
+        gridLines(h)
+        sleep?.let { sl ->
+            if (sl.end.isAfter(start)) {
+                drawRect(Brush.verticalGradient(listOf(P.sleep.copy(alpha = 0.22f), P.sleep.copy(alpha = 0.05f))), Offset(x(sl.start), 0f), Size(x(sl.end) - x(sl.start), h))
+                hrv?.let {
+                    val m = tm.measure("HRV ${it.toInt()} ms", valueStyle.copy(color = P.sleep, fontSize = 10.sp))
+                    drawText(m, topLeft = Offset((x(sl.start) + 4.dp.toPx()).coerceAtMost(w - m.size.width), 2.dp.toPx()))
+                }
+            }
+        }
+        restingHR?.let {
+            drawLine(P.green.copy(alpha = 0.6f), Offset(0f, y(it)), Offset(w, y(it)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            val m = tm.measure("RHR ${it.toInt()}", axisStyle.copy(color = P.green))
+            drawText(m, topLeft = Offset(w + 2.dp.toPx(), (y(it) - m.size.height / 2).coerceIn(0f, h - m.size.height)))
+        }
+        val line = Path(); val fill = Path()
+        var started = false
+        pts.forEachIndexed { i, p ->
+            val gap = i > 0 && p.time.epochSecond - pts[i - 1].time.epochSecond > 15 * 60
+            if (!started || gap) { line.moveTo(x(p.time), y(p.bpm)); started = true } else line.lineTo(x(p.time), y(p.bpm))
+        }
+        fill.addPath(line)
+        drawPath(line, Brush.verticalGradient(listOf(P.red, P.orange, P.neutralBlue), 0f, h), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+        val peak = pts.maxBy { it.bpm }
+        drawCircle(P.red, 3.5.dp.toPx(), Offset(x(peak.time), y(peak.bpm)))
+        val pm = tm.measure("${peak.bpm.toInt()}", axisStyle.copy(color = P.red))
+        drawText(pm, topLeft = Offset((x(peak.time) - pm.size.width / 2).coerceIn(0f, w - pm.size.width), (y(peak.bpm) - pm.size.height - 2.dp.toPx()).coerceAtLeast(0f)))
+        var t = start.atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
+        while (t.hour % 6 != 0) t = t.plusHours(1)
+        while (t.toInstant().isBefore(end)) {
+            val m = tm.measure("%02d:00".format(t.hour), axisStyle)
+            drawText(m, topLeft = Offset((x(t.toInstant()) - m.size.width / 2).coerceIn(0f, w - m.size.width), h + 2.dp.toPx()))
+            t = t.plusHours(6)
+        }
+    }
+}

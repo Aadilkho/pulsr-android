@@ -2,6 +2,8 @@ package app.pulsr.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -56,7 +58,8 @@ fun TodayScreen(
                 Header(s, onStep, onOpen, onToggleRings)
                 when {
                     d != null -> {
-                        if (s.ringStack) Stack(d, onOpen) else Dials(d, onOpen)
+                        // Swipe across the rings to move between days (right = earlier).
+                        Box(Modifier.daySwipe(s, onStep)) { if (s.ringStack) Stack(d, onOpen) else Dials(d, onOpen) }
                         CoachNote(s, d) { onOpen("recovery") }
                         Monitors(d, onOpen)
                         SectionHeader("My Day")
@@ -375,4 +378,17 @@ private fun BodyAgeTeaser(age: BodyAgeResult, onClick: () -> Unit) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = P.secondary)
         }
     }
+}
+
+/** Horizontal drag on this element changes the selected day instead of the tab. */
+private fun Modifier.daySwipe(s: UiState, onStep: (Int) -> Unit): Modifier = pointerInput(s.selectedIndex, s.days.size) {
+    var total = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { total = 0f },
+        onDragEnd = {
+            val threshold = 60.dp.toPx()
+            if (total > threshold && s.selectedIndex > 0) onStep(-1)
+            else if (total < -threshold && !s.isToday) onStep(1)
+        },
+    ) { change, dx -> change.consume(); total += dx }
 }

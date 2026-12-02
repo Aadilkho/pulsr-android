@@ -16,6 +16,9 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -24,7 +27,6 @@ import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -82,27 +84,27 @@ fun PulsrApp(vm: PulsrViewModel) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+    val scope = rememberCoroutineScope()
+    val tabPager = rememberPagerState { tabs.size }
     val back: () -> Unit = { nav.popBackStack() }
     val open: (String) -> Unit = { r ->
-        if (r == "data") vm.loadDiagnostics()
-        nav.navigate(r)
+        when {
+            r == "data" -> { vm.loadDiagnostics(); nav.navigate(r) }
+            r in DETAIL_PAGES -> nav.navigate("detail/$r")
+            else -> nav.navigate(r)
+        }
     }
 
     Scaffold(
         containerColor = P.screen,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (route in tabs.map { it.first }) {
+            if (route == "main") {
                 NavigationBar(containerColor = Color(0xFF0A0E24), tonalElevation = 0.dp) {
-                    tabs.forEach { (r, label, icon) ->
+                    tabs.forEachIndexed { i, (_, label, icon) ->
                         NavigationBarItem(
-                            selected = route == r,
-                            onClick = {
-                                nav.navigate(r) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true; restoreState = true
-                                }
-                            },
+                            selected = tabPager.currentPage == i,
+                            onClick = { scope.launch { tabPager.animateScrollToPage(i) } },
                             icon = { Icon(icon, label) },
                             label = { Text(label.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) },
                             colors = NavigationBarItemDefaults.colors(
@@ -115,25 +117,43 @@ fun PulsrApp(vm: PulsrViewModel) {
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = "today", modifier = Modifier.padding(pad)) {
-            composable("today") {
-                if (!s.hasPermissions && !s.isLoading && s.days.isEmpty()) {
-                    OnboardingScreen(s, { permissionLauncher.launch(HealthConnectSource.permissions) }, activity::openHealthConnect, vm::updateProfile) {}
-                } else TodayScreen(s, vm::step, vm::load, open, vm::toggleRingStyle)
+        NavHost(nav, startDestination = "main", modifier = Modifier.padding(pad)) {
+            composable("main") {
+                // Swipe left/right between Home, Health, Trends and Journal.
+                HorizontalPager(tabPager, beyondViewportPageCount = 1) { page ->
+                    when (tabs[page].first) {
+                        "today" -> if (!s.hasPermissions && !s.isLoading && s.days.isEmpty()) {
+                            OnboardingScreen(s, { permissionLauncher.launch(HealthConnectSource.permissions) }, activity::openHealthConnect, vm::updateProfile) {}
+                        } else TodayScreen(s, vm::step, vm::load, open, vm::toggleRingStyle)
+                        "healthTab" -> HealthTabScreen(s, open)
+                        "trends" -> TrendsScreen(s)
+                        else -> JournalScreen(s, vm::setJournal) { nav.navigate("journalInsights") }
+                    }
+                }
             }
-            composable("healthTab") { HealthTabScreen(s, open) }
-            composable("trends") { TrendsScreen(s) }
             composable("trend/{key}") { e -> TrendDetailScreen(s, e.arguments?.getString("key") ?: "recovery", back) }
-            composable("journal") { JournalScreen(s, vm::setJournal) { nav.navigate("journalInsights") } }
             composable("journalInsights") { JournalInsightsScreen(s, back) }
-            composable("recovery") { RecoveryScreen(s, back) }
-            composable("sleep") { SleepScreen(s, back) }
-            composable("strain") { StrainScreen(s, back) }
-            composable("stress") { StressScreen(s, back) }
-            composable("health") { HealthScreen(s, back) }
+            composable("detail/{page}") { e ->
+                // Swipe left/right between Sleep, Recovery, Strain, Stress and Health.
+                val start = DETAIL_PAGES.indexOf(e.arguments?.getString("page")).coerceAtLeast(0)
+                val pager = rememberPagerState(initialPage = start) { DETAIL_PAGES.size }
+                HorizontalPager(pager, beyondViewportPageCount = 1) { page ->
+                    CompositionLocalProvider(LocalPagerDots provides (page to DETAIL_PAGES.size)) {
+                        when (DETAIL_PAGES[page]) {
+                            "sleep" -> SleepScreen(s, back)
+                            "recovery" -> RecoveryScreen(s, back)
+                            "strain" -> StrainScreen(s, back)
+                            "stress" -> StressScreen(s, back)
+                            else -> HealthScreen(s, back)
+                        }
+                    }
+                }
+            }
             composable("bodyAge") { BodyAgeScreen(s, back) }
             composable("data") { DataScreen(s, back, activity::openHealthConnect, vm::reloadAll) }
             composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays) }
         }
     }
 }
+
+private val DETAIL_PAGES = listOf("sleep", "recovery", "strain", "stress", "health")
