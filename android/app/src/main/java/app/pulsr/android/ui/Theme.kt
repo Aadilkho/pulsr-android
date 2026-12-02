@@ -45,44 +45,54 @@ val BarlowCondensed = AppFont
 
 /** Palette: dark slate, with green/yellow/red recovery, blue strain and a muted sleep blue. */
 object P {
-    val screen = Color(0xFF060918)
-    val bgTop = Color(0xFF151B3D)
-    val card = Color(0xFF121733)
-    val cardHi = Color(0xFF1A2046)
-    val divider = Color.White.copy(alpha = 0.07f)
+    /** Light ("white") theme. Every colour below is a getter, so flipping this recomposes the app. */
+    var isLight by mutableStateOf(false)
+    private fun c(dark: Long, light: Long) = Color(if (isLight) light else dark)
 
-    val green = Color(0xFF3EE58C)
-    val yellow = Color(0xFFFFD43B)
-    val red = Color(0xFFFF4D6A)
-    val strain = Color(0xFF4DA3FF)
-    val strain2 = Color(0xFF2B6FE0)
-    val sleep = Color(0xFF8F9BFF)
-    val sleep2 = Color(0xFF6672E8)
-    val accent = Color(0xFF7CE7C9)
-    val neutralBlue = Color(0xFF7FB2FF)
-    val orange = Color(0xFFFFA24D)
+    val screen get() = c(0xFF060918, 0xFFF3F5FB)
+    val bgTop get() = c(0xFF151B3D, 0xFFE3E8F8)
+    val bgMid get() = c(0xFF0B0F27, 0xFFEEF1FA)
+    val card get() = c(0xFF121733, 0xFFFFFFFF)
+    val cardHi get() = c(0xFF1A2046, 0xFFF0F2FA)
+    val navBar get() = c(0xFF0A0E24, 0xFFFFFFFF)
+    /** Foreground for hairlines, grid lines, markers and glass highlights: white on dark, deep navy on light. */
+    val ink get() = c(0xFFFFFFFF, 0xFF141A3A)
+    val divider get() = ink.copy(alpha = 0.07f)
 
-    val stressLow = Color(0xFF7FB2FF)
-    val stressMid = Color(0xFFFFB547)
-    val stressHigh = Color(0xFFFF6B4D)
-    val helps = green
-    val hurts = Color(0xFFFF8F5A)
-    val track = Color.White.copy(alpha = 0.07f)
+    // Accents are deepened on light so they keep contrast against white.
+    val green get() = c(0xFF3EE58C, 0xFF14B866)
+    val yellow get() = c(0xFFFFD43B, 0xFFE0A100)
+    val red get() = c(0xFFFF4D6A, 0xFFE8304F)
+    val strain get() = c(0xFF4DA3FF, 0xFF1F7AE0)
+    val strain2 get() = c(0xFF2B6FE0, 0xFF1858B8)
+    val sleep get() = c(0xFF8F9BFF, 0xFF5B66E0)
+    val sleep2 get() = c(0xFF6672E8, 0xFF7C86F0)
+    val accent get() = c(0xFF7CE7C9, 0xFF14A88A)
+    val neutralBlue get() = c(0xFF7FB2FF, 0xFF3D7FE0)
+    val orange get() = c(0xFFFFA24D, 0xFFF07F1A)
 
-    val awake = Color(0xFFF1E6D0)
-    val rem = Color(0xFFB7A8FF)
-    val light = Color(0xFF7F8CFF)
-    val deep = Color(0xFF4B47C9)
-    val journal = Color(0xFFB08CFF)
+    val stressLow get() = c(0xFF7FB2FF, 0xFF3D7FE0)
+    val stressMid get() = c(0xFFFFB547, 0xFFE89512)
+    val stressHigh get() = c(0xFFFF6B4D, 0xFFE8502E)
+    val helps get() = green
+    val hurts get() = c(0xFFFF8F5A, 0xFFE8682E)
+    val track get() = ink.copy(alpha = 0.07f)
 
-    val text = Color(0xFFF5F6FF)
-    val secondary = Color(0xFF9AA0C3)
-    val tertiary = Color(0xFF5F6690)
-    val glass = Color.White.copy(alpha = 0.055f)
-    val glassBorder = Color.White.copy(alpha = 0.09f)
+    val awake get() = c(0xFFF1E6D0, 0xFFE0B860)
+    val rem get() = c(0xFFB7A8FF, 0xFF9B87FF)
+    val light get() = c(0xFF7F8CFF, 0xFF6F7CF5)
+    val deep get() = c(0xFF4B47C9, 0xFF3A36B0)
+    val journal get() = c(0xFFB08CFF, 0xFF8A5CF0)
+
+    val text get() = c(0xFFF5F6FF, 0xFF111633)
+    val secondary get() = c(0xFF9AA0C3, 0xFF5A6185)
+    val tertiary get() = c(0xFF5F6690, 0xFF9399B8)
+    val axis get() = c(0xFF8C9AA3, 0xFF7A8099)
+    val glass get() = if (isLight) Color.White.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.055f)
+    val glassBorder get() = ink.copy(alpha = if (isLight) 0.08f else 0.09f)
 
     /** Heart-rate-reserve zones 0–5. */
-    val zones = listOf(Color(0xFF3B4170), Color(0xFF7FB2FF), Color(0xFF4DA3FF), Color(0xFF3EE58C), Color(0xFFFFA24D), Color(0xFFFF4D6A))
+    val zones get() = listOf(c(0xFF3B4170, 0xFFC5CAE0), neutralBlue, strain, green, orange, red)
 
     fun recovery(v: Double?): Color = when (v?.let { RecoveryZone.of(it) }) {
         RecoveryZone.GREEN -> green
@@ -94,12 +104,20 @@ object P {
     fun stress(level: Double) = if (level < 1) stressLow else if (level < 2) stressMid else stressHigh
 }
 
+/** 0 = follow the phone, 1 = dark, 2 = light. */
+enum class ThemeMode(val title: String) { SYSTEM("System"), DARK("Dark"), LIGHT("Light") }
+
 @Composable
-fun PulsrTheme(content: @Composable () -> Unit) {
+fun PulsrTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+    val system = androidx.compose.foundation.isSystemInDarkTheme()
+    P.isLight = when (mode) { ThemeMode.SYSTEM -> !system; ThemeMode.DARK -> false; ThemeMode.LIGHT -> true }
     val base = Typography()
     fun TextStyle.b() = copy(fontFamily = Barlow)
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = if (P.isLight) lightColorScheme(
+            primary = P.accent, background = P.screen, surface = P.screen,
+            onBackground = P.text, onSurface = P.text, secondary = P.strain, surfaceVariant = P.cardHi,
+        ) else darkColorScheme(
             primary = P.accent, background = P.screen, surface = P.screen,
             onBackground = P.text, onSurface = P.text, secondary = P.strain, surfaceVariant = P.card,
         ),
@@ -124,8 +142,8 @@ fun AuroraBackground(accent: Color, secondary: Color = P.sleep2, content: @Compo
     }
     Box(Modifier.fillMaxSize().background(P.screen)) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.verticalGradient(0f to P.bgTop, 0.5f to Color(0xFF0B0F27), 1f to P.screen))
-            for ((x, y, r) in stars) drawCircle(Color.White.copy(alpha = 0.10f + 0.25f * (r - 0.4f) / 1.2f), r.dp.toPx() * 0.8f, Offset(x * size.width, y * size.height * 0.7f))
+            drawRect(Brush.verticalGradient(0f to P.bgTop, 0.5f to P.bgMid, 1f to P.screen))
+            if (!P.isLight) for ((x, y, r) in stars) drawCircle(Color.White.copy(alpha = 0.10f + 0.25f * (r - 0.4f) / 1.2f), r.dp.toPx() * 0.8f, Offset(x * size.width, y * size.height * 0.7f))
             drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), Offset(size.width * 0.5f, size.height * 0.12f), size.width * 0.75f), size.width * 0.75f, Offset(size.width * 0.5f, size.height * 0.12f))
             drawCircle(Brush.radialGradient(listOf(secondary.copy(alpha = 0.10f), Color.Transparent), Offset(size.width * 0.9f, size.height * 0.55f), size.width * 0.6f), size.width * 0.6f, Offset(size.width * 0.9f, size.height * 0.55f))
         }
@@ -146,8 +164,14 @@ fun GlassCard(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf((tint ?: Color.White).copy(alpha = if (tint != null) 0.13f else 0.075f), Color.White.copy(alpha = 0.035f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))), shape)
+            .background(
+                if (P.isLight) Brush.verticalGradient(listOf(tint?.copy(alpha = 0.10f)?.compositeOver(Color.White) ?: Color.White.copy(alpha = 0.92f), Color.White.copy(alpha = 0.72f)))
+                else Brush.verticalGradient(listOf((tint ?: Color.White).copy(alpha = if (tint != null) 0.13f else 0.075f), Color.White.copy(alpha = 0.035f)))
+            )
+            .border(1.dp, Brush.verticalGradient(
+                if (P.isLight) listOf(P.ink.copy(alpha = 0.06f), P.ink.copy(alpha = 0.10f))
+                else listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+            ), shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -257,8 +281,8 @@ fun Delta(change: Double?, text: String, higherIsBetter: Boolean?, modifier: Mod
 @Composable
 fun StatTile(label: String, value: String, unit: String?, change: Double?, changeText: String, higherIsBetter: Boolean?, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit = {}) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp),
+        modifier.clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(if (P.isLight) listOf(Color.White, Color.White.copy(alpha = 0.8f)) else listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))))
+            .border(1.dp, P.ink.copy(alpha = 0.08f), RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(color))
@@ -302,7 +326,7 @@ fun TargetGauge(value: Double, max: Double, target: ClosedFloatingPointRange<Dou
         val x1 = (target.endInclusive / max).toFloat() * size.width
         drawRoundRect(color.copy(alpha = 0.30f), Offset(x0, y - h / 2), androidx.compose.ui.geometry.Size(x1 - x0, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
         drawRoundRect(color, Offset(0f, y - h / 2), androidx.compose.ui.geometry.Size(shown * size.width, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
-        drawCircle(Color.White, 7.dp.toPx(), Offset(shown * size.width, y))
+        drawCircle(P.ink, 7.dp.toPx(), Offset(shown * size.width, y))
         drawCircle(color, 4.dp.toPx(), Offset(shown * size.width, y))
     }
 }
@@ -323,7 +347,7 @@ fun ContributionBar(name: String, detail: String, value: Double, scale: Double =
             val w = kotlin.math.abs(frac) * mid
             val x = if (frac >= 0) mid else mid - w
             drawRoundRect(if (frac >= 0) P.green else P.hurts, Offset(x, 0f), androidx.compose.ui.geometry.Size(w, size.height), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()))
-            drawLine(Color.White.copy(alpha = 0.5f), Offset(mid, -2f), Offset(mid, size.height + 2f), 1.dp.toPx())
+            drawLine(P.ink.copy(alpha = 0.5f), Offset(mid, -2f), Offset(mid, size.height + 2f), 1.dp.toPx())
         }
     }
 }

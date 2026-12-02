@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -41,7 +42,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PulsrTheme { PulsrApp(vm) } }
+        setContent {
+            val s by vm.state.collectAsStateWithLifecycle()
+            PulsrTheme(s.themeMode) {
+                // Dark status-bar icons on the white theme, light ones on the night sky.
+                val light = P.isLight
+                LaunchedEffect(light) {
+                    val style = if (light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                    else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                    enableEdgeToEdge(style, style)
+                }
+                PulsrApp(vm)
+            }
+        }
     }
 
     fun openHealthConnect() {
@@ -100,7 +113,7 @@ fun PulsrApp(vm: PulsrViewModel) {
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (route == "main") {
-                NavigationBar(containerColor = Color(0xFF0A0E24), tonalElevation = 0.dp) {
+                NavigationBar(containerColor = P.navBar, tonalElevation = 0.dp) {
                     tabs.forEachIndexed { i, (_, label, icon) ->
                         NavigationBarItem(
                             selected = tabPager.currentPage == i,
@@ -151,7 +164,7 @@ fun PulsrApp(vm: PulsrViewModel) {
             }
             composable("bodyAge") { BodyAgeScreen(s, back) }
             composable("data") { DataScreen(s, back, activity::openHealthConnect, vm::reloadAll) }
-            composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays) }
+            composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays, vm::setTheme) }
         }
     }
 }

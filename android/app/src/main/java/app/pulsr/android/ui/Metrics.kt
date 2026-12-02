@@ -44,7 +44,7 @@ enum class Metric(
         STRESS -> v?.let { P.stress(it) } ?: P.stressLow
         RHR -> Color(0xFFFF7A85)
         HRV -> P.neutralBlue
-        else -> Color(0xFFB8C4CC)
+        else -> if (P.isLight) Color(0xFF6B7390) else Color(0xFFB8C4CC)
     }
 
     /** Value for the selected day, the average of the 30 days before it, and the change label. */

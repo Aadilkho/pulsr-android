@@ -88,7 +88,7 @@ fun JournalScreen(s: UiState, onAnswer: (String, Boolean?) -> Unit, onInsights: 
 @Composable
 private fun Choice(title: String, selected: Boolean, color: Color, onClick: () -> Unit) {
     Box(
-        Modifier.size(width = 50.dp, height = 32.dp).clip(RoundedCornerShape(50)).background(if (selected) color else Color.White.copy(alpha = 0.08f)).clickable(onClick = onClick),
+        Modifier.size(width = 50.dp, height = 32.dp).clip(RoundedCornerShape(50)).background(if (selected) color else P.ink.copy(alpha = 0.08f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(title, color = if (selected) P.screen else P.text, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
 }
@@ -108,7 +108,7 @@ fun JournalInsightsScreen(s: UiState, onBack: () -> Unit) {
                     Text("%+.0f%%".format(i.percent), color = color, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
-                BoxWithConstraints(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.06f))) {
+                BoxWithConstraints(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(P.ink.copy(alpha = 0.06f))) {
                     val half = maxWidth / 2
                     val w = half * (abs(i.percent) / 25).toFloat().coerceIn(0.03f, 1f)
                     Box(Modifier.offset(x = if (i.percent >= 0) half else half - w).width(w).fillMaxHeight().clip(RoundedCornerShape(50)).background(color))
@@ -122,7 +122,7 @@ fun JournalInsightsScreen(s: UiState, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit, onHistory: (Int) -> Unit) {
+fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit, onHistory: (Int) -> Unit, onTheme: (ThemeMode) -> Unit) {
     var p by remember(s.profile) { mutableStateOf(s.profile) }
     DetailScaffold("Settings", P.green, onBack = { onSave(p); onBack() }) {
         GlassCard {
@@ -141,6 +141,11 @@ fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit
             Eyebrow("Sleep goal: ${p.sleepGoalHours.oneDecimal()} h")
             Slider(p.sleepGoalHours.toFloat(), { p = p.copy(sleepGoalHours = (it * 4).toInt() / 4.0) }, valueRange = 6f..10f, steps = 15,
                 colors = SliderDefaults.colors(thumbColor = P.sleep, activeTrackColor = P.sleep))
+        }
+        GlassCard {
+            Eyebrow("Appearance")
+            Spacer(Modifier.height(8.dp))
+            Segmented(ThemeMode.entries.map { it.title to it.ordinal }, s.themeMode.ordinal) { onTheme(ThemeMode.entries[it]) }
         }
         GlassCard {
             Eyebrow("History to load")

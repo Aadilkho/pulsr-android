@@ -37,6 +37,10 @@ class ProfileStore(context: Context) {
         get() = prefs.getBoolean("ringStack", false)
         set(v) = prefs.edit().putBoolean("ringStack", v).apply()
 
+    var themeMode: Int
+        get() = prefs.getInt("themeMode", 0)
+        set(v) = prefs.edit().putInt("themeMode", v).apply()
+
     var historyDays: Int
         get() = prefs.getInt("historyDays", 90)
         set(v) = prefs.edit().putInt("historyDays", v).apply()

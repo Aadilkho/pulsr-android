@@ -1,5 +1,6 @@
 package app.pulsr.android.data
 
+import app.pulsr.android.ui.ThemeMode
 import android.app.Application
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
@@ -25,6 +26,7 @@ data class UiState(
     val bodyAge: BodyAgeResult? = null,
     val bodyAgeHistory: List<Pair<java.time.LocalDate, Double>> = emptyList(),
     val ringStack: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val selectedIndex: Int = 0,
     val isLoading: Boolean = false,
     val loadMillis: Long = 0,
@@ -59,6 +61,7 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
             profile = profiles.load(),
             onboarded = profiles.onboarded,
             ringStack = profiles.ringStack,
+            themeMode = ThemeMode.entries.getOrElse(profiles.themeMode) { ThemeMode.SYSTEM },
             historyDays = profiles.historyDays,
             sdkStatus = HealthConnectSource.status(app),
             journal = journalStore.all(),
@@ -177,6 +180,11 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         profiles.historyDays = n
         _state.update { it.copy(historyDays = n) }
         load()
+    }
+
+    fun setTheme(m: ThemeMode) {
+        profiles.themeMode = m.ordinal
+        _state.update { it.copy(themeMode = m) }
     }
 
     fun toggleRingStyle() {

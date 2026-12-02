@@ -34,13 +34,13 @@ import java.time.ZoneId
 import java.time.format.TextStyle as JTextStyle
 import java.util.Locale
 
-private val axisStyle = TextStyle(color = Color(0xFF8C9AA3), fontSize = 10.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium)
-private val valueStyle = TextStyle(color = Color.White, fontSize = 11.sp, fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold)
+private val axisStyle get() = TextStyle(color = P.axis, fontSize = 10.sp, fontFamily = Barlow, fontWeight = FontWeight.Medium)
+private val valueStyle get() = TextStyle(color = P.text, fontSize = 11.sp, fontFamily = BarlowCondensed, fontWeight = FontWeight.Bold)
 
 private fun DrawScope.gridLines(h: Float, n: Int = 4) {
     for (i in 0..n) {
         val y = h * i / n
-        drawLine(Color.White.copy(alpha = 0.06f), Offset(0f, y), Offset(size.width, y), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+        drawLine(P.ink.copy(alpha = 0.06f), Offset(0f, y), Offset(size.width, y), 1f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
     }
 }
 
@@ -71,9 +71,9 @@ fun DayBars(
         val col = size.width / dates.size
         val barW = minOf(col * 0.56f, 26.dp.toPx())
         fun y(v: Double) = topPad + h - (v / max).toFloat().coerceIn(0f, 1f) * h
-        drawLine(Color.White.copy(alpha = 0.10f), Offset(0f, topPad + h), Offset(size.width, topPad + h), 1f)
+        drawLine(P.ink.copy(alpha = 0.10f), Offset(0f, topPad + h), Offset(size.width, topPad + h), 1f)
         average?.let {
-            drawLine(Color.White.copy(alpha = 0.45f), Offset(0f, y(it)), Offset(size.width, y(it)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+            drawLine(P.ink.copy(alpha = 0.45f), Offset(0f, y(it)), Offset(size.width, y(it)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
         }
         dates.forEachIndexed { i, d ->
             val cx = col * i + col / 2
@@ -87,7 +87,7 @@ fun DayBars(
                 }
             }
             ticks?.getOrNull(i)?.let { t ->
-                drawLine(Color.White, Offset(cx - barW / 2 - 3, y(t)), Offset(cx + barW / 2 + 3, y(t)), 2.dp.toPx(), StrokeCap.Round)
+                drawLine(P.ink, Offset(cx - barW / 2 - 3, y(t)), Offset(cx + barW / 2 + 3, y(t)), 2.dp.toPx(), StrokeCap.Round)
             }
             val every = maxOf(1, dates.size / 7)
             if (dates.size <= 14 || i % every == 0) {
@@ -122,7 +122,7 @@ fun StrainRecoveryChart(days: List<DayScores>, modifier: Modifier = Modifier) {
         }
         if (pts.size > 1) {
             val path = Path().apply { pts.forEachIndexed { i, (o, _) -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
-            drawPath(path, Color.White.copy(alpha = 0.35f), style = Stroke(1.5.dp.toPx()))
+            drawPath(path, P.ink.copy(alpha = 0.35f), style = Stroke(1.5.dp.toPx()))
         }
         pts.forEach { (o, c) -> drawCircle(c, if (days.size > 14) 3.dp.toPx() else 4.5.dp.toPx(), o) }
     }
@@ -147,7 +147,7 @@ fun TrendLine(values: List<Double?>, color: Color, modifier: Modifier = Modifier
         fun x(i: Int) = if (values.size == 1) w / 2 else w * i / (values.size - 1)
         gridLines(ch)
         baseline?.let {
-            drawLine(Color.White.copy(alpha = 0.40f), Offset(0f, y(it)), Offset(w, y(it)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+            drawLine(P.ink.copy(alpha = 0.40f), Offset(0f, y(it)), Offset(w, y(it)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
         }
         val path = Path(); val fill = Path(); var started = false; var firstX = 0f; var lastX = 0f
         values.forEachIndexed { i, v ->
@@ -159,7 +159,7 @@ fun TrendLine(values: List<Double?>, color: Color, modifier: Modifier = Modifier
         drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), 0f, ch))
         drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
         values.indexOfLast { it != null }.takeIf { it >= 0 }?.let { i ->
-            drawCircle(Color.White, 5.dp.toPx(), Offset(x(i), y(values[i]!!)))
+            drawCircle(P.ink, 5.dp.toPx(), Offset(x(i), y(values[i]!!)))
             drawCircle(color, 3.dp.toPx(), Offset(x(i), y(values[i]!!)))
         }
         listOf(hi, lo).forEach { v ->
@@ -208,7 +208,7 @@ fun CycleHeartRateChart(d: DayScores, modifier: Modifier = Modifier, zone: ZoneI
             val a = points[i - 1]; val b = points[i]
             if (b.time.epochSecond - a.time.epochSecond > 15 * 60) continue
             val zoneIdx = ScoreEngine.zoneOf(ScoreEngine.hrrFraction((a.bpm + b.bpm) / 2, d.strainRestingHR, d.maxHeartRate))
-            drawLine(P.zones[zoneIdx].let { if (zoneIdx == 0) Color(0xFF8C9AA3) else it }, Offset(x(a.time), y(a.bpm)), Offset(x(b.time), y(b.bpm)), 1.6.dp.toPx(), StrokeCap.Round)
+            drawLine(P.zones[zoneIdx].let { if (zoneIdx == 0) P.axis else it }, Offset(x(a.time), y(a.bpm)), Offset(x(b.time), y(b.bpm)), 1.6.dp.toPx(), StrokeCap.Round)
         }
         // hour labels every 6 h
         var t = start.atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1)
@@ -239,7 +239,7 @@ fun Hypnogram(session: SleepSession, modifier: Modifier = Modifier, zone: ZoneId
         listOf("AWAKE" to P.awake, "REM" to P.rem, "LIGHT" to P.light, "DEEP" to P.deep).forEachIndexed { i, (name, c) ->
             val m = tm.measure(name, axisStyle.copy(color = c))
             drawText(m, topLeft = Offset(0f, rowH * i + rowH / 2 - m.size.height / 2))
-            drawLine(Color.White.copy(alpha = 0.05f), Offset(labelW, rowH * i + rowH / 2), Offset(size.width, rowH * i + rowH / 2), 1f)
+            drawLine(P.ink.copy(alpha = 0.05f), Offset(labelW, rowH * i + rowH / 2), Offset(size.width, rowH * i + rowH / 2), 1f)
         }
         var prev: Pair<Float, Float>? = null
         for (s in session.segments.sortedBy { it.start }) {
@@ -252,7 +252,7 @@ fun Hypnogram(session: SleepSession, modifier: Modifier = Modifier, zone: ZoneId
                 SleepStage.DEEP -> P.deep
             }
             val cy = rowH * s.stage.depth + rowH / 2
-            prev?.let { (px, py) -> drawLine(Color.White.copy(alpha = 0.18f), Offset(px, py), Offset(x0, cy), 1f) }
+            prev?.let { (px, py) -> drawLine(P.ink.copy(alpha = 0.18f), Offset(px, py), Offset(x0, cy), 1f) }
             drawRoundRect(color, Offset(x0, cy - rowH * 0.32f), Size(maxOf(x1 - x0, 1.5f), rowH * 0.64f), CornerRadius(3.dp.toPx()))
             prev = x1 to cy
         }
@@ -357,7 +357,7 @@ fun ProjectionChart(actual: Double, body: Double, pace: Double, modifier: Modifi
             close()
         }
         drawPath(band, P.green.copy(alpha = 0.15f))
-        drawLine(Color.White.copy(alpha = 0.5f), Offset(x(0.0), y(actual)), Offset(x(20.0), y(actual + 20)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+        drawLine(P.ink.copy(alpha = 0.5f), Offset(x(0.0), y(actual)), Offset(x(20.0), y(actual + 20)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
         drawLine(P.green, Offset(x(0.0), y(body)), Offset(x(20.0), y(body + 20 * pace)), 2.5.dp.toPx(), StrokeCap.Round)
         drawCircle(P.green, 4.dp.toPx(), Offset(x(20.0), y(body + 20 * pace)))
         listOf("Now" to 0.0, "+10 yr" to 10.0, "+20 yr" to 20.0).forEach { (t, yr) ->
