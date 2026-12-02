@@ -18,6 +18,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.draw.blur
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.pulsr.android.data.Sky
@@ -87,23 +91,13 @@ fun WeatherLayer(w: Weather, modifier: Modifier = Modifier) {
     val glass = remember { Particles(9, 21) }
     val (tintColor, tintAlpha) = tint(w, light)
 
-    Canvas(modifier.fillMaxSize()) {
+    val sky = w.sky
+    val storm = sky == Sky.STORM
+    val heavy = sky == Sky.RAIN || storm
+    Box(modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize()) {
         val t = time.value
         val W = size.width; val H = size.height
-        val sky = w.sky
-        val storm = sky == Sky.STORM
-        // Lightning: one strike per 5–9 s cycle, with a double flicker.
-        val cycleLen = 7f
-        val cycle = floor(t / cycleLen).toInt()
-        val strikeAt = 0.5f + hash(cycle, 1) * 4f
-        val since = t - cycle * cycleLen - strikeAt
-        val flash = if (!storm || since < 0f) 0f else when {
-            since < 0.08f -> 1f
-            since < 0.14f -> 0.2f
-            since < 0.24f -> 0.75f
-            since < 0.7f -> 0.75f * (1 - (since - 0.24f) / 0.46f)
-            else -> 0f
-        }
 
         // 1. Sky tint, fading out by two thirds down.
         drawRect(Brush.verticalGradient(0f to tintColor.copy(alpha = tintAlpha), 0.35f to tintColor.copy(alpha = tintAlpha * 0.55f), 0.7f to Color.Transparent))
@@ -121,13 +115,20 @@ fun WeatherLayer(w: Weather, modifier: Modifier = Modifier) {
                 drawCircle(Color.White.copy(alpha = 0.15f + 0.6f * tw * tw), (0.7f + stars.s[i] * 1.3f).dp.toPx(), Offset(stars.x[i] * W, stars.y[i] * H * 0.55f))
             }
             drawShootingStar(t, W, H)
-            drawMoon(sunC, t, W)
+            // Left of the status icons, where the header buttons can't hide it.
+            drawMoon(Offset(W * 0.6f, H * 0.04f), t, W)
         }
+    }
+
+    // Clouds and fog on a blurred layer, so the puffs of each cloud melt into one soft shape.
+    Canvas(Modifier.fillMaxSize().blur(14.dp)) {
+        val t = time.value
+        val W = size.width; val H = size.height
+        val (flash, _, _) = lightning(t, storm)
 
         // 3. Clouds, back layer (slow, big, faint).
         val back = when (sky) { Sky.CLEAR -> 0; Sky.PARTLY -> 2; Sky.FOG -> 3; Sky.SNOW -> 4; else -> 4 }
         val front = when (sky) { Sky.CLEAR -> 0; Sky.PARTLY -> 1; Sky.FOG -> 1; Sky.CLOUDY -> 3; Sky.SNOW -> 2; else -> 3 }
-        val heavy = sky == Sky.RAIN || storm
         val cloudBase = when {
             storm -> if (light) Color(0xFF59607A) else Color(0xFF8C86B0)
             heavy -> if (light) Color(0xFF6E7A95) else Color(0xFFA4B2D0)
@@ -158,21 +159,29 @@ fun WeatherLayer(w: Weather, modifier: Modifier = Modifier) {
             val y = H * (0.05f + 0.09f * i) + 4.dp.toPx() * sin(t * 0.22f + i * 2)
             drawCloud(Offset(x, y), W * (0.32f + 0.1f * hash(i, 9)), cloudBase, (frontA * glow).coerceAtMost(0.95f), light)
         }
+    }
+
+    Canvas(Modifier.fillMaxSize()) {
+        val t = time.value
+        val W = size.width; val H = size.height
+        val (flash, cycle, since) = lightning(t, storm)
 
         // 6. Snow in three depths: far flakes small and slow, near ones big and soft.
         if (sky == Sky.SNOW) {
             val flake = if (light) Color.White else Color(0xFFF2F6FF)
+            val rim = Color(0xFF6F86B8)
             for (i in 0 until snow.size) {
                 val depth = if (i < 70) 0 else if (i < 115) 1 else 2
                 val speed = floatArrayOf(0.025f, 0.045f, 0.075f)[depth] * (0.8f + snow.s[i] * 0.4f)
                 val y = (snow.y[i] + t * speed).wrap() * H * 0.85f
                 val x = snow.x[i] * W + (10f + depth * 8f).dp.toPx() * sin(t * (0.4f + snow.s[i] * 0.5f) + snow.p[i])
-                val r = floatArrayOf(1.4f, 2.4f, 4.2f)[depth].dp.toPx() * (0.8f + snow.s[i] * 0.4f)
-                val a = floatArrayOf(0.45f, 0.65f, 0.55f)[depth] * (1 - y / (H * 0.85f)) * (if (light) 1f else 0.85f)
+                val r = floatArrayOf(1.8f, 2.8f, 4.6f)[depth].dp.toPx() * (0.8f + snow.s[i] * 0.4f)
+                val a = floatArrayOf(0.55f, 0.75f, 0.65f)[depth] * (1 - 0.7f * y / (H * 0.85f)) * (if (light) 1f else 0.9f)
                 val c = Offset(x, y)
+                // On the light theme a soft blue rim behind each flake keeps it visible against the pale sky.
+                if (light) drawCircle(Brush.radialGradient(listOf(rim.copy(alpha = a * 0.8f), rim.copy(alpha = 0f)), c, r * 2f), r * 2f, c)
                 if (depth == 2) drawCircle(Brush.radialGradient(listOf(flake.copy(alpha = a), flake.copy(alpha = 0f)), c, r), r, c)
-                else drawCircle(flake.copy(alpha = a), r, c)
-                if (light) drawCircle(Color(0xFF8DA2C8).copy(alpha = a * 0.25f), r, c, style = Stroke(0.6f))
+                else drawCircle(flake.copy(alpha = if (light) minOf(1f, a * 1.6f) else a), r, c)
             }
         }
 
@@ -202,6 +211,22 @@ fun WeatherLayer(w: Weather, modifier: Modifier = Modifier) {
         // 9. Drops sliding down the glass when it rains.
         if (heavy) drawGlassDrops(glass, t, W, H, light)
     }
+    }
+}
+
+/** Lightning: one strike per 7 s cycle at a random moment, with a double flicker. Returns (flash 0–1, cycle, seconds since strike). */
+private fun lightning(t: Float, storm: Boolean): Triple<Float, Int, Float> {
+    val cycleLen = 7f
+    val cycle = floor(t / cycleLen).toInt()
+    val since = t - cycle * cycleLen - (0.5f + hash(cycle, 1) * 4f)
+    val flash = if (!storm || since < 0f) 0f else when {
+        since < 0.08f -> 1f
+        since < 0.14f -> 0.2f
+        since < 0.24f -> 0.75f
+        since < 0.7f -> 0.75f * (1 - (since - 0.24f) / 0.46f)
+        else -> 0f
+    }
+    return Triple(flash, cycle, since)
 }
 
 private fun DrawScope.drawSun(c: Offset, t: Float, light: Boolean, strength: Float) {
@@ -262,21 +287,21 @@ private fun DrawScope.drawShootingStar(t: Float, W: Float, H: Float) {
     drawLine(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.85f * a)), tail, head), tail, head, 1.6.dp.toPx(), StrokeCap.Round)
 }
 
-/** Cloud as overlapping soft puffs on a flat base, lighter on top. */
+/** One cloud: solid puffs composited at [alpha] in their own layer (so overlaps don't darken), a shaded base and a lit top. The blur on the layer softens it. */
 private fun DrawScope.drawCloud(c: Offset, w: Float, color: Color, alpha: Float, light: Boolean) {
     val puffs = listOf(
-        Triple(-0.32f, 0.06f, 0.26f), Triple(-0.1f, -0.06f, 0.32f), Triple(0.16f, -0.1f, 0.3f),
-        Triple(0.36f, 0.04f, 0.24f), Triple(0.02f, 0.1f, 0.3f), Triple(-0.48f, 0.12f, 0.18f), Triple(0.52f, 0.12f, 0.17f),
+        Triple(-0.32f, 0.06f, 0.24f), Triple(-0.1f, -0.06f, 0.3f), Triple(0.16f, -0.1f, 0.28f),
+        Triple(0.36f, 0.04f, 0.22f), Triple(0.02f, 0.08f, 0.26f), Triple(-0.5f, 0.12f, 0.15f), Triple(0.54f, 0.12f, 0.14f),
     )
-    for ((ox, oy, r) in puffs) {
-        val center = Offset(c.x + ox * w, c.y + oy * w)
-        val rr = r * w
-        // Highlight offset upward so the top of each puff reads brighter.
-        val top = if (light) Color.White else lerp(color, Color.White, 0.3f)
-        drawCircle(Brush.radialGradient(
-            0f to top.copy(alpha = alpha), 0.55f to color.copy(alpha = alpha * 0.75f), 1f to color.copy(alpha = 0f),
-            center = center + Offset(0f, -rr * 0.25f), radius = rr,
-        ), rr, center)
+    val bounds = androidx.compose.ui.geometry.Rect(c.x - w, c.y - w * 0.6f, c.x + w, c.y + w * 0.6f)
+    drawIntoCanvas { cv ->
+        cv.saveLayer(bounds, Paint().apply { this.alpha = alpha.coerceIn(0f, 1f) })
+        val shade = lerp(color, Color.Black, if (light) 0.12f else 0.25f)
+        val lit = if (light) Color.White else lerp(color, Color.White, 0.35f)
+        for ((ox, oy, r) in puffs) drawCircle(shade, r * w, Offset(c.x + ox * w, c.y + oy * w))
+        for ((ox, oy, r) in puffs) drawCircle(color, r * w * 0.92f, Offset(c.x + ox * w, c.y + oy * w - r * w * 0.12f))
+        for ((ox, oy, r) in puffs) drawCircle(lit, r * w * 0.6f, Offset(c.x + ox * w - r * w * 0.1f, c.y + oy * w - r * w * 0.35f))
+        cv.restore()
     }
 }
 

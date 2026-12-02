@@ -217,7 +217,7 @@ private fun FormBars(dates: List<LocalDate>, values: List<Double>, modifier: Mod
         val labelH = if (values.size <= 14) 20.dp.toPx() else 18.dp.toPx()
         val top = 16.dp.toPx(); val axisW = 28.dp.toPx()
         val ch = size.height - labelH
-        val m = maxOf(values.maxOf { abs(it) }, 5.0) * 1.15
+        val m = maxOf(values.maxOf { abs(it) }, 5.0) * 1.4 // headroom so labels clear the axis
         fun y(v: Double) = (top + (ch - top) * (1 - (v + m) / (2 * m))).toFloat()
         val w = size.width - axisW
         val slot = w / values.size
