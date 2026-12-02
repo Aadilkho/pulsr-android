@@ -35,27 +35,44 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
                 HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
 
         fun status(context: Context): Int = HealthConnectClient.getSdkStatus(context)
+
+        /** Record types where you can pick which app's data Pulsr uses. Steps and calories follow Health Connect's own app priority. */
+        val choosable = setOf("HeartRate", "HeartRateVariabilityRmssd", "RestingHeartRate", "RespiratoryRate", "OxygenSaturation", "SleepSession", "ExerciseSession")
+
+        fun key(type: KClass<out Record>) = type.simpleName?.removeSuffix("Record") ?: "?"
+    }
+
+    /** One app's contribution to one record type. */
+    data class SourceStat(val type: String, val origin: String, val count: Int, val latest: Instant?)
+
+    /**
+     * Keeps only the preferred app's records for [type] when one is chosen and it has data in
+     * this range; otherwise everything (Auto).
+     */
+    private fun <T : Record> List<T>.pick(type: String, prefs: Map<String, String>): List<T> {
+        val want = prefs[type]?.takeIf { it.isNotEmpty() } ?: return this
+        return filter { it.metadata.dataOrigin.packageName == want }.ifEmpty { this }
     }
 
     suspend fun grantedPermissions(): Set<String> = client.permissionController.getGrantedPermissions()
 
     /** Returns every day from [first] to [today] inclusive, oldest first. */
-    suspend fun loadDays(first: LocalDate, today: LocalDate = LocalDate.now(zone)): List<RawDay> = coroutineScope {
+    suspend fun loadDays(first: LocalDate, today: LocalDate = LocalDate.now(zone), prefs: Map<String, String> = emptyMap()): List<RawDay> = coroutineScope {
         val count = (today.toEpochDay() - first.toEpochDay() + 1).toInt()
         val start = first.atStartOfDay(zone).toInstant()
         val end = today.plusDays(1).atStartOfDay(zone).toInstant()
         val rangeStart = start.minusSeconds(18 * 3600) // previous evening, for the first night
 
-        val sleepJob = async { read(SleepSessionRecord::class, rangeStart, end) }
-        val hrvJob = async { read(HeartRateVariabilityRmssdRecord::class, rangeStart, end).map { Value(it.time, it.heartRateVariabilityMillis) } }
-        val rhrJob = async { read(RestingHeartRateRecord::class, start, end).map { Value(it.time, it.beatsPerMinute.toDouble()) } }
-        val respJob = async { read(RespiratoryRateRecord::class, rangeStart, end).map { Value(it.time, it.rate) } }
-        val spo2Job = async { read(OxygenSaturationRecord::class, rangeStart, end).map { Value(it.time, it.percentage.value / 100.0) } }
+        val sleepJob = async { read(SleepSessionRecord::class, rangeStart, end).pick("SleepSession", prefs) }
+        val hrvJob = async { read(HeartRateVariabilityRmssdRecord::class, rangeStart, end).pick("HeartRateVariabilityRmssd", prefs).map { Value(it.time, it.heartRateVariabilityMillis) } }
+        val rhrJob = async { read(RestingHeartRateRecord::class, start, end).pick("RestingHeartRate", prefs).map { Value(it.time, it.beatsPerMinute.toDouble()) } }
+        val respJob = async { read(RespiratoryRateRecord::class, rangeStart, end).pick("RespiratoryRate", prefs).map { Value(it.time, it.rate) } }
+        val spo2Job = async { read(OxygenSaturationRecord::class, rangeStart, end).pick("OxygenSaturation", prefs).map { Value(it.time, it.percentage.value / 100.0) } }
         val vo2Job = async { read(Vo2MaxRecord::class, start.minusSeconds(180L * 86400), end).map { Value(it.time, it.vo2MillilitersPerMinuteKilogram) } }
         val stepsJob = async { dailySteps(first, today) }
         val energyJob = async { dailyActiveEnergy(first, today) }
-        val workoutJob = async { read(ExerciseSessionRecord::class, start, end).map(::toWorkout) }
-        val hrJob = async { minuteHeartRate(start, end) }
+        val workoutJob = async { read(ExerciseSessionRecord::class, start, end).pick("ExerciseSession", prefs).map(::toWorkout).let(::dedupeWorkouts) }
+        val hrJob = async { minuteHeartRate(start, end, prefs) }
 
         val nights = groupSleep(sleepJob.await())
         val hrv = hrvJob.await(); val rhr = rhrJob.await(); val resp = respJob.await()
@@ -95,16 +112,19 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
         }
     }
 
-    /** Record counts and latest timestamps per type over the last [days] days, for the Data screen. */
-    suspend fun diagnostics(days: Int = 30): List<Triple<String, Int, Instant?>> {
+    /** Record counts and latest timestamps per type and per app over the last [days] days, for the Data Sources screen. */
+    suspend fun diagnostics(days: Int = 30): List<SourceStat> {
         val end = Instant.now()
         val start = end.minusSeconds(days * 86400L)
-        return recordTypes.map { type ->
+        return recordTypes.flatMap { type ->
             val records = runCatching { read(type, start, end) }.getOrDefault(emptyList())
-            val latest = records.maxOfOrNull { recordTime(it) }
-            Triple(type.simpleName?.removeSuffix("Record") ?: "?", records.size, latest)
+            if (records.isEmpty()) listOf(SourceStat(key(type), "", 0, null))
+            else records.groupBy { it.metadata.dataOrigin.packageName }.map { (origin, rs) ->
+                SourceStat(key(type), origin, rs.size, rs.maxOf { recordTime(it) })
+            }.sortedByDescending { it.count }
         }
     }
+
 
     // MARK: Queries
 
@@ -156,9 +176,9 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
         ).associate { it.startTime.toLocalDate() to (it.result[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: 0.0) }
 
     /** Averages every heart-rate sample into one point per minute, sorted by time. */
-    private suspend fun minuteHeartRate(start: Instant, end: Instant): List<HeartRatePoint> {
+    private suspend fun minuteHeartRate(start: Instant, end: Instant, prefs: Map<String, String>): List<HeartRatePoint> {
         val sums = HashMap<Long, DoubleArray>()
-        for (record in read(HeartRateRecord::class, start, end)) {
+        for (record in read(HeartRateRecord::class, start, end).pick("HeartRate", prefs)) {
             for (s in record.samples) {
                 if (s.time < start || s.time >= end) continue
                 val minute = s.time.epochSecond / 60
@@ -186,6 +206,7 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
             start = r.startTime,
             end = r.endTime,
             isStrength = strength,
+            source = r.metadata.dataOrigin.packageName,
         )
     }
 
@@ -257,4 +278,23 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
         ExerciseSessionRecord.EXERCISE_TYPE_SURFING -> "Surfing" to false
         else -> "Workout" to false
     }
+}
+
+/**
+ * When two apps logged the same session (Zepp and Samsung Health both forwarding a run), keep
+ * one: the copy from the app that logs the most workouts overall.
+ */
+internal fun dedupeWorkouts(all: List<WorkoutSummary>): List<WorkoutSummary> {
+    val rank = all.groupingBy { it.source }.eachCount()
+    val kept = mutableListOf<WorkoutSummary>()
+    for (w in all.sortedWith(compareByDescending<WorkoutSummary> { rank[it.source] ?: 0 }.thenByDescending { it.duration })) {
+        val dup = kept.any { k ->
+            k.source != w.source && run {
+                val overlap = minOf(k.end, w.end).toEpochMilli() - maxOf(k.start, w.start).toEpochMilli()
+                overlap > 0.5 * minOf(k.duration, w.duration) * 1000
+            }
+        }
+        if (!dup) kept += w
+    }
+    return kept.sortedBy { it.start }
 }

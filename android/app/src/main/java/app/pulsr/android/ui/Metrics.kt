@@ -35,11 +35,17 @@ enum class Metric(
     STRESS("stress", "Avg Stress", null, false, true, { d ->
         d.stress.filter { p -> d.raw.sleep?.contains(p.time) != true }.map { it.level }.takeIf { it.isNotEmpty() }?.average()
     }, { "%.1f".format(it) }),
+    DEEP("deep", "Deep Sleep", "min", true, false, { d -> d.raw.sleep?.takeIf { it.hasStages }?.duration(app.pulsr.android.model.SleepStage.DEEP)?.div(60) }, { "${it.roundToInt()}" }),
+    REM("rem", "REM Sleep", "min", true, false, { d -> d.raw.sleep?.takeIf { it.hasStages }?.duration(app.pulsr.android.model.SleepStage.REM)?.div(60) }, { "${it.roundToInt()}" }),
+    CONSISTENCY("consistency", "Sleep Consistency", "%", true, false, { it.sleepConsistency?.times(100) }, { "${it.roundToInt()}" }),
+    BEDTIME("bedtime", "Bedtime", null, false, true, { app.pulsr.android.engine.Trends.bedtimeHour(it) }, { h ->
+        val m = (((h + 24) % 24) * 60).roundToInt() % (24 * 60); "%02d:%02d".format(m / 60, m % 60)
+    }),
     ;
 
     fun color(v: Double?): Color = when (this) {
         RECOVERY -> P.recovery(v)
-        SLEEP_PERF, SLEEP_HOURS, SLEEP_NEED -> P.sleep
+        SLEEP_PERF, SLEEP_HOURS, SLEEP_NEED, DEEP, REM, CONSISTENCY, BEDTIME -> P.sleep
         STRAIN, CALORIES, STEPS -> P.strain
         STRESS -> v?.let { P.stress(it) } ?: P.stressLow
         RHR -> Color(0xFFFF7A85)

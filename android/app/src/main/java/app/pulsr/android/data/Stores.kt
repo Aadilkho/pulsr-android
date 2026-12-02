@@ -44,6 +44,46 @@ class ProfileStore(context: Context) {
     var historyDays: Int
         get() = prefs.getInt("historyDays", 90)
         set(v) = prefs.edit().putInt("historyDays", v).apply()
+
+    /** Record type → preferred app package; missing or "" means Auto. */
+    var sourcePrefs: Map<String, String>
+        get() = JSONObject(prefs.getString("sourcePrefs", "{}") ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
+        set(v) = prefs.edit().putString("sourcePrefs", JSONObject(v.filterValues { it.isNotEmpty() }).toString()).apply()
+
+    /** Opt-in weather background. Only the place name (to look it up) and its coordinates go to Open-Meteo. */
+    var weather: WeatherPlace?
+        get() = prefs.getString("weatherPlace", null)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let {
+            WeatherPlace(it.getString("name"), it.getDouble("lat"), it.getDouble("lon"))
+        }
+        set(v) = prefs.edit().apply {
+            if (v == null) remove("weatherPlace")
+            else putString("weatherPlace", JSONObject().put("name", v.name).put("lat", v.lat).put("lon", v.lon).toString())
+        }.apply()
+}
+
+data class WeatherPlace(val name: String, val lat: Double, val lon: Double)
+
+/** How a workout felt: effort 1–10 (RPE) and a free-text note. */
+data class Reflection(val rpe: Int?, val note: String)
+
+/** Workout reflections keyed by Health Connect record id, stored as JSON in private prefs. */
+class ReflectionStore(context: Context) {
+    private val prefs = context.getSharedPreferences("pulsr.reflections", Context.MODE_PRIVATE)
+
+    fun all(): Map<String, Reflection> {
+        val json = JSONObject(prefs.getString("entries", "{}") ?: "{}")
+        return json.keys().asSequence().associateWith { id ->
+            val o = json.getJSONObject(id)
+            Reflection(o.optInt("rpe", 0).takeIf { it in 1..10 }, o.optString("note", ""))
+        }
+    }
+
+    fun set(id: String, r: Reflection?) {
+        val json = JSONObject(prefs.getString("entries", "{}") ?: "{}")
+        if (r == null || (r.rpe == null && r.note.isBlank())) json.remove(id)
+        else json.put(id, JSONObject().put("rpe", r.rpe ?: 0).put("note", r.note.trim()))
+        prefs.edit().putString("entries", json.toString()).apply()
+    }
 }
 
 data class Behavior(val id: String, val title: String)

@@ -155,7 +155,7 @@ fun PulsrApp(vm: PulsrViewModel) {
                         when (DETAIL_PAGES[page]) {
                             "sleep" -> SleepScreen(s, back)
                             "recovery" -> RecoveryScreen(s, back)
-                            "strain" -> StrainScreen(s, back)
+                            "strain" -> StrainScreen(s, back, vm::setReflection)
                             "stress" -> StressScreen(s, back)
                             else -> HealthScreen(s, back)
                         }
@@ -163,8 +163,9 @@ fun PulsrApp(vm: PulsrViewModel) {
                 }
             }
             composable("bodyAge") { BodyAgeScreen(s, back) }
-            composable("data") { DataScreen(s, back, activity::openHealthConnect, vm::reloadAll) }
-            composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays, vm::setTheme) }
+            composable("data") { DataScreen(s, back, activity::openHealthConnect, vm::reloadAll, vm::setSourcePref) }
+            composable("coach") { CoachArchiveScreen(s, back) }
+            composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays, vm::setTheme, vm::setWeatherCity) }
         }
     }
 }

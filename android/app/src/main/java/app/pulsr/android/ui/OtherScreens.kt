@@ -1,5 +1,6 @@
 package app.pulsr.android.ui
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -122,7 +123,7 @@ fun JournalInsightsScreen(s: UiState, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit, onHistory: (Int) -> Unit, onTheme: (ThemeMode) -> Unit) {
+fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit, onHistory: (Int) -> Unit, onTheme: (ThemeMode) -> Unit, onWeather: (String) -> Unit) {
     var p by remember(s.profile) { mutableStateOf(s.profile) }
     DetailScaffold("Settings", P.green, onBack = { onSave(p); onBack() }) {
         GlassCard {
@@ -146,6 +147,25 @@ fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit
             Eyebrow("Appearance")
             Spacer(Modifier.height(8.dp))
             Segmented(ThemeMode.entries.map { it.title to it.ordinal }, s.themeMode.ordinal) { onTheme(ThemeMode.entries[it]) }
+        }
+        GlassCard {
+            Eyebrow("Weather background")
+            Spacer(Modifier.height(4.dp))
+            Secondary("Home shows the sky outside: sun, clouds, rain or snow. Off by default. When on, Pulsr sends only this place name (once) and its rounded coordinates to Open-Meteo, a free weather service. No health data leaves the phone.", size = 12.sp)
+            var city by remember(s.weatherPlace) { mutableStateOf(s.weatherPlace?.name ?: "") }
+            OutlinedTextField(
+                city, { city = it }, label = { Text("City (blank = off)") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = P.green, unfocusedBorderColor = P.glassBorder, focusedLabelColor = P.green),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Secondary(
+                    s.weatherError ?: s.weather?.let { "${it.place}: ${it.sky.title}, ${it.temperatureC.roundToInt()}°" } ?: if (s.weatherPlace != null) "Fetching…" else "Off",
+                    size = 12.sp, color = if (s.weatherError != null) P.hurts else P.secondary, modifier = Modifier.weight(1f),
+                )
+                if (s.weatherPlace != null) TextButton(onClick = { city = ""; onWeather("") }) { Text("TURN OFF", color = P.hurts, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { onWeather(city) }) { Text("SAVE", color = P.green, fontWeight = FontWeight.Bold) }
+            }
         }
         GlassCard {
             Eyebrow("History to load")

@@ -135,7 +135,7 @@ fun PulsrTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Un
 
 /** Screen background: deep indigo night sky with a faint starfield and a soft glow in [accent]. */
 @Composable
-fun AuroraBackground(accent: Color, secondary: Color = P.sleep2, content: @Composable BoxScope.() -> Unit) {
+fun AuroraBackground(accent: Color, secondary: Color = P.sleep2, weather: app.pulsr.android.data.Weather? = null, content: @Composable BoxScope.() -> Unit) {
     val stars = remember {
         val r = java.util.Random(7)
         List(90) { Triple(r.nextFloat(), r.nextFloat(), 0.4f + r.nextFloat() * 1.2f) }
@@ -147,6 +147,7 @@ fun AuroraBackground(accent: Color, secondary: Color = P.sleep2, content: @Compo
             drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), Offset(size.width * 0.5f, size.height * 0.12f), size.width * 0.75f), size.width * 0.75f, Offset(size.width * 0.5f, size.height * 0.12f))
             drawCircle(Brush.radialGradient(listOf(secondary.copy(alpha = 0.10f), Color.Transparent), Offset(size.width * 0.9f, size.height * 0.55f), size.width * 0.6f), size.width * 0.6f, Offset(size.width * 0.9f, size.height * 0.55f))
         }
+        weather?.let { WeatherLayer(it) }
         content()
     }
 }

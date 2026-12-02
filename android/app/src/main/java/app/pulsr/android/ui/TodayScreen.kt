@@ -49,18 +49,21 @@ fun TodayScreen(
     onToggleRings: () -> Unit = {},
 ) {
     val d = s.selected
-    AuroraBackground(accent = P.recovery(d?.recovery)) {
+    AuroraBackground(accent = P.recovery(d?.recovery), weather = s.weather) {
         PullToRefreshBox(isRefreshing = s.isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Header(s, onStep, onOpen, onToggleRings)
+                WeatherLine(s.weather)
                 when {
                     d != null -> {
                         // Swipe across the rings to move between days (right = earlier).
                         Box(Modifier.daySwipe(s, onStep)) { if (s.ringStack) Stack(d, onOpen) else Dials(d, onOpen) }
-                        CoachNote(s, d) { onOpen("recovery") }
+                        CoachNote(s, d) { onOpen("coach") }
+                        val alerts = androidx.compose.runtime.remember(s.days, s.selectedIndex) { Trends.detect(s.window(Trends.RECENT + Trends.PRIOR)) }
+                        TrendAlerts(alerts, onOpen)
                         Monitors(d, onOpen)
                         SectionHeader("My Day")
                         StrainCoach(d) { onOpen("strain") }
@@ -166,29 +169,8 @@ private fun Stack(d: DayScores, onOpen: (String) -> Unit) {
 @Composable
 private fun CoachNote(s: UiState, d: DayScores, onClick: () -> Unit) {
     val rec = d.recovery
-    val target = ScoreEngine.strainTarget(rec)
-    val title = when (rec?.let { RecoveryZone.of(it) }) {
-        RecoveryZone.GREEN -> "You're primed today"
-        RecoveryZone.YELLOW -> "A steady day"
-        RecoveryZone.RED -> "Take it easy today"
-        null -> "Waiting for tonight"
-    }
-    val sleepText = d.raw.sleep?.let { "a ${it.asleep.hoursMinutes()} night" }
-    val hrvText = Insights.hrvChange(d)?.let { c -> if (c >= 0) "HRV ${(c * 100).roundToInt()}% above normal" else "HRV ${(-c * 100).roundToInt()}% below normal" }
     val bedtime = if (s.isToday) ScoreEngine.recommendedBedtime(s.days, ScoreEngine.tonightNeed(s.days, s.profile).total * 60)?.shortTime() else null
-    val body = if (rec == null) Insights.headline(d).second else buildString {
-        append("Recovery is ${rec.roundToInt()}%")
-        listOfNotNull(sleepText, hrvText).takeIf { it.isNotEmpty() }?.let { append(" after ${it.joinToString(" and ")}") }
-        append(". ")
-        append(
-            when (RecoveryZone.of(rec)) {
-                RecoveryZone.GREEN -> "A hard session fits — aim for strain ${target.start.oneDecimal()}–${target.endInclusive.oneDecimal()}."
-                RecoveryZone.YELLOW -> "Train moderately, around ${target.start.oneDecimal()}–${target.endInclusive.oneDecimal()} strain."
-                RecoveryZone.RED -> "A walk or easy mobility fits; keep strain under ${target.endInclusive.oneDecimal()}."
-            }
-        )
-        bedtime?.let { append(" Bed by $it gets you a full night.") }
-    }
+    val (title, body) = Coach.note(d, bedtime)
     val color = P.recovery(rec)
     GlassCard(tint = color, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,7 +181,10 @@ private fun CoachNote(s: UiState, d: DayScores, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Secondary(body, color = P.text.copy(alpha = 0.82f), size = 15.sp)
-        d.raw.sleep?.end?.let { Text(it.shortTime(), color = P.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            d.raw.sleep?.end?.let { Text(it.shortTime(), color = P.tertiary, fontSize = 12.sp, modifier = Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
+            Text("PAST NOTES ›", color = P.secondary, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
     }
 }
 

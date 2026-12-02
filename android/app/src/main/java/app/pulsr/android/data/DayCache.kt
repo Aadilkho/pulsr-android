@@ -10,7 +10,7 @@ import java.time.LocalDate
  * Compact binary format (90 days of minute heart rate ≈ 1 MB). Bump [VERSION] when the layout changes.
  */
 class DayCache(private val file: File) {
-    private companion object { const val VERSION = 1 }
+    private companion object { const val VERSION = 2 }
 
     fun read(): Map<LocalDate, RawDay> = runCatching {
         DataInputStream(BufferedInputStream(FileInputStream(file))).use { input ->
@@ -48,7 +48,7 @@ class DayCache(private val file: File) {
         d.heartRate.forEach { writeInt((it.time.epochSecond / 60).toInt()); writeFloat(it.bpm.toFloat()) }
         writeDouble(d.steps); writeDouble(d.activeEnergy)
         writeInt(d.workouts.size)
-        d.workouts.forEach { writeUTF(it.id); writeUTF(it.name); writeLong(it.start.toEpochMilli()); writeLong(it.end.toEpochMilli()); writeBoolean(it.isStrength) }
+        d.workouts.forEach { writeUTF(it.id); writeUTF(it.name); writeLong(it.start.toEpochMilli()); writeLong(it.end.toEpochMilli()); writeBoolean(it.isStrength); writeUTF(it.source) }
     }
 
     private fun DataInputStream.readDay(): RawDay {
@@ -60,7 +60,7 @@ class DayCache(private val file: File) {
         val hr = (0 until readInt()).map { HeartRatePoint(Instant.ofEpochSecond(readInt() * 60L), readFloat().toDouble()) }
         val steps = readDouble(); val energy = readDouble()
         val workouts = (0 until readInt()).map {
-            WorkoutSummary(readUTF(), readUTF(), Instant.ofEpochMilli(readLong()), Instant.ofEpochMilli(readLong()), readBoolean())
+            WorkoutSummary(readUTF(), readUTF(), Instant.ofEpochMilli(readLong()), Instant.ofEpochMilli(readLong()), readBoolean(), source = readUTF())
         }
         return RawDay(
             date = date, sleep = segs.takeIf { it.isNotEmpty() }?.let { SleepSession(it) },

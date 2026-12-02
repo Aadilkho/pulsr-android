@@ -230,7 +230,7 @@ fun SleepScreen(s: UiState, onBack: () -> Unit) {
 // MARK: Strain
 
 @Composable
-fun StrainScreen(s: UiState, onBack: () -> Unit) {
+fun StrainScreen(s: UiState, onBack: () -> Unit, onReflect: (String, app.pulsr.android.data.Reflection?) -> Unit = { _, _ -> }) {
     val d = s.selected ?: return
     DetailScaffold("Strain", P.strain, onBack) {
         val band = when { d.strain < 10 -> "Light"; d.strain < 14 -> "Moderate"; d.strain < 18 -> "High"; else -> "All out" }
@@ -289,10 +289,7 @@ fun StrainScreen(s: UiState, onBack: () -> Unit) {
 
         if (d.raw.workouts.isNotEmpty()) {
             SectionHeader("Activities")
-            d.raw.workouts.forEach { w ->
-                ActivityRow(if (w.isStrength) Icons.Default.FitnessCenter else Icons.AutoMirrored.Filled.DirectionsRun, P.strain, (d.workoutStrain[w.id] ?: 0.0).oneDecimal(), w.name,
-                    "${w.start.shortTime()} – ${w.end.shortTime()} · ${(w.duration / 60).toInt()} min" + (w.energyKcal?.let { " · ${it.roundToInt()} kcal" } ?: ""))
-            }
+            WorkoutsWithReflections(d, s.reflections, onReflect)
         }
 
         SectionHeader("Last 7 days")
@@ -445,41 +442,3 @@ fun BodyAgeScreen(s: UiState, onBack: () -> Unit) {
 }
 
 // MARK: Data sources
-
-private val stampFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm")
-
-@Composable
-fun DataScreen(s: UiState, onBack: () -> Unit, onOpenHealthConnect: () -> Unit, onReloadAll: () -> Unit) {
-    DetailScaffold("Data Sources", P.strain, onBack) {
-        GlassCard {
-            Eyebrow("Health Connect · last 30 days")
-            Spacer(Modifier.height(6.dp))
-            if (s.diagnostics.isEmpty()) Secondary("Reading…")
-            s.diagnostics.forEach { (name, count, latest) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, color = P.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Secondary(latest?.atZone(java.time.ZoneId.systemDefault())?.format(stampFmt) ?: "none", size = 12.sp, modifier = Modifier.padding(end = 12.dp))
-                    Text("$count", color = if (count > 0) P.green else P.hurts, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        GlassCard(padding = 14.dp) {
-            Eyebrow("Loaded history")
-            StatRow("Days loaded", "${s.days.size}")
-            StatRow("Nights with HRV", "${s.days.count { it.raw.hrv != null }}")
-            StatRow("Nights with sleep", "${s.days.count { it.raw.sleep != null }}")
-            StatRow("Days with heart rate", "${s.days.count { it.raw.heartRate.isNotEmpty() }}")
-            StatRow("Full-history access", if (s.hasHistoryPermission) "Granted" else "30 days")
-            StatRow("Load time", "${s.loadMillis / 1000.0}s")
-        }
-        GlassCard(onClick = onReloadAll) {
-            Text(if (s.isLoading) "RELOADING…" else "RELOAD ALL HISTORY", color = P.strain, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Secondary("Pulsr caches older days and re-reads only the last 3 on refresh. Use this if Zepp back-filled older data.", size = 12.sp)
-        }
-        GlassCard(onClick = onOpenHealthConnect) {
-            Text("OPEN HEALTH CONNECT", color = P.strain, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Secondary("Manage permissions, or check that Zepp is allowed to write data.", size = 12.sp)
-        }
-        InsightCallout("Pulsr reads what Zepp writes to Health Connect. Open Zepp regularly (or keep it running in the background) so new strap data syncs through.")
-    }
-}

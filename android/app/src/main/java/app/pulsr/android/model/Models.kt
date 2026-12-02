@@ -39,6 +39,8 @@ data class WorkoutSummary(
     val end: Instant,
     val isStrength: Boolean,
     val energyKcal: Double? = null,
+    /** Package of the app that wrote it to Health Connect. */
+    val source: String = "",
 ) {
     val duration: Double get() = (end.toEpochMilli() - start.toEpochMilli()) / 1000.0
     fun contains(t: Instant) = !t.isBefore(start) && !t.isAfter(end)

@@ -38,7 +38,12 @@ data class UiState(
     val hasPermissions: Boolean = false,
     val hasHistoryPermission: Boolean = false,
     val journal: Map<String, Map<String, Boolean>> = emptyMap(),
-    val diagnostics: List<Triple<String, Int, Instant?>> = emptyList(),
+    val diagnostics: List<HealthConnectSource.SourceStat> = emptyList(),
+    val sourcePrefs: Map<String, String> = emptyMap(),
+    val reflections: Map<String, Reflection> = emptyMap(),
+    val weatherPlace: WeatherPlace? = null,
+    val weather: Weather? = null,
+    val weatherError: String? = null,
 ) {
     val selected: DayScores? get() = days.getOrNull(selectedIndex)
     val isToday: Boolean get() = selectedIndex == days.size - 1
@@ -54,6 +59,7 @@ data class UiState(
 class PulsrViewModel(app: Application) : AndroidViewModel(app) {
     private val profiles = ProfileStore(app)
     private val journalStore = JournalStore(app)
+    private val reflectionStore = ReflectionStore(app)
     private val cache = DayCache(java.io.File(app.filesDir, "days.bin"))
     private var rawDays: List<RawDay> = emptyList()
     private val _state = MutableStateFlow(
@@ -65,6 +71,9 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
             historyDays = profiles.historyDays,
             sdkStatus = HealthConnectSource.status(app),
             journal = journalStore.all(),
+            sourcePrefs = profiles.sourcePrefs,
+            reflections = reflectionStore.all(),
+            weatherPlace = profiles.weather,
         )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -95,6 +104,57 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
     /** On resume: re-check permissions and reload if the data is more than 10 minutes old. */
     fun refreshIfStale() {
         if (System.currentTimeMillis() - lastLoad > 10 * 60_000) refresh()
+        refreshWeather()
+    }
+
+    // MARK: Weather (opt-in)
+
+    /** Re-fetches the current weather when it is switched on and older than 30 minutes. */
+    fun refreshWeather(force: Boolean = false) {
+        val place = _state.value.weatherPlace ?: return
+        val w = _state.value.weather
+        if (!force && w != null && System.currentTimeMillis() - w.fetchedAt < 30 * 60_000) return
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { WeatherClient.current(place) } }
+                .onSuccess { cur -> _state.update { it.copy(weather = cur, weatherError = null) } }
+                .onFailure { e -> Log.w("Pulsr", "weather failed", e); _state.update { it.copy(weatherError = "Couldn't reach the weather service.") } }
+        }
+    }
+
+    /** Looks up [city] and switches the weather background on; blank switches it off. */
+    fun setWeatherCity(city: String) {
+        if (city.isBlank()) {
+            profiles.weather = null
+            _state.update { it.copy(weatherPlace = null, weather = null, weatherError = null) }
+            return
+        }
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { WeatherClient.geocode(city) } }
+                .onSuccess { place ->
+                    if (place == null) _state.update { it.copy(weatherError = "No place called \"$city\" found.") }
+                    else {
+                        profiles.weather = place
+                        _state.update { it.copy(weatherPlace = place, weatherError = null) }
+                        refreshWeather(force = true)
+                    }
+                }
+                .onFailure { _state.update { it.copy(weatherError = "Couldn't reach the weather service.") } }
+        }
+    }
+
+    // MARK: Data sources and reflections
+
+    /** Chooses which app's data to use for one record type ("" = Auto), then re-reads everything. */
+    fun setSourcePref(type: String, origin: String) {
+        val prefs = _state.value.sourcePrefs.toMutableMap().apply { if (origin.isEmpty()) remove(type) else put(type, origin) }
+        profiles.sourcePrefs = prefs
+        _state.update { it.copy(sourcePrefs = prefs) }
+        reloadAll()
+    }
+
+    fun setReflection(workoutId: String, r: Reflection?) {
+        reflectionStore.set(workoutId, r)
+        _state.update { it.copy(reflections = reflectionStore.all()) }
     }
 
     fun load() {
@@ -114,7 +174,7 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
                     val fresh = today.minusDays(2)
                     val fetchFrom = generateSequence(first) { it.plusDays(1) }.takeWhile { it < fresh }
                         .firstOrNull { it !in cached } ?: fresh
-                    val loaded = src.loadDays(fetchFrom, today)
+                    val loaded = src.loadDays(fetchFrom, today, _state.value.sourcePrefs)
                     fetched = loaded.size
                     val merged = cached.filterKeys { it >= first && it < fetchFrom } + loaded.associateBy { it.date }
                     cache.write(merged.values)

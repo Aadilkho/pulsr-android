@@ -15,6 +15,9 @@
     <!-- Lets Pulsr read data older than 30 days, so baselines and trends cover your full history. -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
+    <!-- Only for the opt-in weather background (Open-Meteo). Health data never leaves the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
     </queries>

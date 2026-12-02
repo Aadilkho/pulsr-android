@@ -39,3 +39,34 @@ The Android port scores Health Connect data (written by the Zepp app from an Ama
 ## Visual design
 
 Inspired by [Aura](https://github.com/gdorgian/aura) (glass cards, night-sky background, nested rings, coach note). Aura is PolyForm Noncommercial and ships no source; only the visual ideas were used. Typeface: Inter (OFL, `android/third_party/Inter-OFL.txt`).
+
+## Trend alerts ("Worth a look")
+
+Pulsr's own rule, inspired by Bevel's proactive insights; not a WHOOP formula.
+For each metric, compare the mean of the last 14 days (at least 7 values) with the
+30 days before them (at least 10 values). Raise an alert only when both hold:
+
+- the change is at least a floor that matters in practice (deep sleep 8 min, REM 10 min,
+  sleep 20 min, HRV 8 %, resting HR 2 bpm, respiratory rate 0.6 rpm, consistency 7 points,
+  bedtime 30 min, steps 15 %, strain 1.5, daytime stress 0.25), and
+- it is unusual for you: |recent − prior| ≥ 0.6 × the prior window's day-to-day SD.
+
+At most three are shown, strongest effect first. Up is good for HRV, sleep, deep/REM,
+consistency and steps; bad for resting HR, respiratory rate, bedtime (later) and stress;
+strain is neutral.
+
+## Coach history
+
+The daily coach note is a pure function of the day's scores, so past notes are regenerated
+rather than stored. Each entry shows whether strain landed under, in or over the target, and
+the next morning's Recovery. The summary compares next-morning Recovery after on-target
+versus over-target days (needs 3 of each), and after workouts you rated RPE 7+ versus 6 or
+less (needs 2 of each).
+
+## Data sources
+
+With Auto, heart rate merges every app per minute, sleep keeps the staged/longest record per
+night, and overlapping workouts from different apps (> 50 % overlap of the shorter) keep the
+copy from the app that logs the most workouts. Choosing an app for a record type keeps only
+that app's records (falling back to all if it has none in the range). Steps and calories use
+Health Connect's aggregate API, which de-duplicates by its own app priority.
