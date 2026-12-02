@@ -62,7 +62,7 @@ fun TodayScreen(
                         // Swipe across the rings to move between days (right = earlier).
                         Box(Modifier.daySwipe(s, onStep)) { if (s.ringStack) Stack(d, onOpen) else Dials(d, onOpen) }
                         CoachNote(s, d) { onOpen("coach") }
-                        val alerts = androidx.compose.runtime.remember(s.days, s.selectedIndex) { Trends.detect(s.window(Trends.RECENT + Trends.PRIOR)) }
+                        val alerts = androidx.compose.runtime.remember(s.days, s.selectedIndex) { Trends.detect(s.window(Trends.RECENT + Trends.PRIOR), lastDayInProgress = s.isToday) }
                         TrendAlerts(alerts, onOpen)
                         Monitors(d, onOpen)
                         SectionHeader("My Day")
@@ -202,7 +202,7 @@ private fun Monitors(d: DayScores, onOpen: (String) -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Column {
                     Num("$ok/${metrics.size}", 22.sp)
-                    Text(if (allOk) "WITHIN RANGE" else "OUT OF RANGE", color = if (allOk) P.green else P.yellow, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(if (allOk) "WITHIN RANGE" else "IN RANGE", color = if (allOk) P.green else P.yellow, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 }
             }
         }

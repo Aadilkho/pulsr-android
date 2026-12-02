@@ -20,6 +20,10 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Lets the Data Sources screen show the names of apps that write to Health Connect. -->
+        <intent>
+            <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+        </intent>
     </queries>
 
     <application

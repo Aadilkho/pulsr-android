@@ -214,6 +214,7 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
         val src = source ?: return
         viewModelScope.launch {
             val d = withContext(Dispatchers.IO) { src.diagnostics() }
+            d.map { it.origin }.distinct().forEach { Log.i("Pulsr", "Health Connect source: $it") }
             _state.update { it.copy(diagnostics = d) }
         }
     }

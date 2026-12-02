@@ -110,16 +110,24 @@ fun CoachArchiveScreen(s: UiState, onBack: () -> Unit) {
         GlassCard {
             Eyebrow("What works for you")
             Spacer(Modifier.height(8.dp))
-            if (summary == null && effort == null) Secondary("After a few weeks of notes, this shows how your next-morning Recovery responds when you follow the strain advice, and when you go over it.")
-            summary?.let {
-                StatRow("Stayed in target", "${it.inTarget.roundToInt()}%", "next-morning Recovery · ${it.inCount} days", dot = P.green)
-                StatRow("Went over target", "${it.over.roundToInt()}%", "next-morning Recovery · ${it.overCount} days", dot = P.hurts)
+            if (summary == null && effort == null) Secondary("After a few weeks of notes, this shows how your next-morning Recovery responds when you stay under, hit or go over the strain target.")
+            summary?.let { g ->
+                listOf(
+                    Triple(Coach.Followed.UNDER, "Stayed under target", P.neutralBlue),
+                    Triple(Coach.Followed.IN, "Hit the target", P.green),
+                    Triple(Coach.Followed.OVER, "Went over target", P.hurts),
+                ).forEach { (f, label, c) -> g[f]?.let { StatRow(label, "${it.average.roundToInt()}%", "next-morning Recovery · ${it.count} days", dot = c) } }
                 Spacer(Modifier.height(6.dp))
-                val diff = it.inTarget - it.over
+                val best = g.maxBy { it.value.average }
+                val worst = g.minBy { it.value.average }
+                val diff = best.value.average - worst.value.average
                 Secondary(
-                    if (diff >= 3) "Sticking to the target is worth about ${diff.roundToInt()} points of Recovery the next morning."
-                    else if (diff <= -3) "Going over the target hasn't hurt your next morning yet. You may be able to train harder than the target suggests."
-                    else "Going over the target makes little difference to your next morning so far.",
+                    if (diff < 3) "So far it makes little difference to your next morning how hard you go."
+                    else when (best.key) {
+                        Coach.Followed.IN -> "Hitting the target works best for you: about ${diff.roundToInt()} points more Recovery the next morning."
+                        Coach.Followed.UNDER -> "You recover best after lighter days, about ${diff.roundToInt()} points more the next morning."
+                        Coach.Followed.OVER -> "Going over the target hasn't hurt your next morning. You can likely train harder than the target suggests."
+                    },
                     size = 13.sp,
                 )
             }
@@ -132,7 +140,7 @@ fun CoachArchiveScreen(s: UiState, onBack: () -> Unit) {
         val list = scored.asReversed()
         list.take(shown).forEach { d ->
             val idx = s.days.indexOf(d)
-            ArchiveEntry(d, s.days.getOrNull(idx + 1))
+            ArchiveEntry(d, s.days.getOrNull(idx + 1), inProgress = idx == s.days.size - 1)
         }
         if (list.size > shown) {
             TextButton(onClick = { shown += 21 }, modifier = Modifier.fillMaxWidth()) { Text("SHOW OLDER", color = P.green, fontWeight = FontWeight.Bold, letterSpacing = 1.sp) }
@@ -141,7 +149,7 @@ fun CoachArchiveScreen(s: UiState, onBack: () -> Unit) {
 }
 
 @Composable
-private fun ArchiveEntry(d: DayScores, next: DayScores?) {
+private fun ArchiveEntry(d: DayScores, next: DayScores?, inProgress: Boolean) {
     val note = Coach.note(d)
     val c = P.recovery(d.recovery)
     GlassCard(padding = 14.dp) {
@@ -157,7 +165,8 @@ private fun ArchiveEntry(d: DayScores, next: DayScores?) {
         Secondary(note.body, size = 13.sp)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (Coach.followed(d)) {
+            if (inProgress) Chip("Strain ${d.strain.oneDecimal()} so far", P.strain)
+            else when (Coach.followed(d)) {
                 Coach.Followed.IN -> Chip("Strain ${d.strain.oneDecimal()} · on target", P.green)
                 Coach.Followed.OVER -> Chip("Strain ${d.strain.oneDecimal()} · over", P.hurts)
                 Coach.Followed.UNDER -> Chip("Strain ${d.strain.oneDecimal()} · under", P.neutralBlue)
@@ -250,7 +259,10 @@ private val knownApps = mapOf(
     "com.strava" to "Strava",
 )
 
-fun appName(pkg: String): String = knownApps[pkg] ?: pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+/** Known name, else the installed app's label, else the package name itself. */
+fun appName(pkg: String, pm: android.content.pm.PackageManager? = null): String = knownApps[pkg]
+    ?: pm?.let { runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull() }
+    ?: pkg
 
 private val typeNames = mapOf(
     "HeartRate" to "Heart rate", "HeartRateVariabilityRmssd" to "HRV", "RestingHeartRate" to "Resting heart rate",
@@ -262,6 +274,7 @@ private val stamp: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM HH:mm"
 
 @Composable
 fun DataScreen(s: UiState, onBack: () -> Unit, onOpenHealthConnect: () -> Unit, onReloadAll: () -> Unit, onPick: (String, String) -> Unit) {
+    val pm = androidx.compose.ui.platform.LocalContext.current.packageManager
     DetailScaffold("Data Sources", P.strain, onBack) {
         Secondary("Every app that writes to Health Connect, over the last 30 days. When two apps record the same thing, choose which one Pulsr uses. Auto merges heart rate, keeps the best sleep record and removes duplicate workouts.", size = 13.sp)
         if (s.diagnostics.isEmpty()) GlassCard { Secondary("Reading…") }
@@ -274,14 +287,14 @@ fun DataScreen(s: UiState, onBack: () -> Unit, onOpenHealthConnect: () -> Unit, 
                 }
                 apps.forEach { st ->
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(appName(st.origin), color = P.secondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(appName(st.origin, pm), color = P.secondary, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Secondary(st.latest?.atZone(ZoneId.systemDefault())?.format(stamp) ?: "", size = 11.sp, modifier = Modifier.padding(end = 10.dp))
                         Text("${st.count}", color = P.green, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 if (type in HealthConnectSource.choosable && apps.size > 1) {
                     Spacer(Modifier.height(10.dp))
-                    val options = listOf("" to "Auto") + apps.map { it.origin to appName(it.origin) }
+                    val options = listOf("" to "Auto") + apps.map { it.origin to appName(it.origin, pm) }
                     val current = options.indexOfFirst { it.first == (s.sourcePrefs[type] ?: "") }.coerceAtLeast(0)
                     Pills(options.map { it.second }, current, { i -> onPick(type, options[i].first) })
                 } else if (type in setOf("Steps", "ActiveCaloriesBurned") && apps.size > 1) {

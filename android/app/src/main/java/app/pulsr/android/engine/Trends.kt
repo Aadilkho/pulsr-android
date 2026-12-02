@@ -33,6 +33,8 @@ object Trends {
         val value: (DayScores) -> Double?,
         val ifWorse: String,
         val ifBetter: String,
+        /** Builds up over the day (steps, strain, stress), so an unfinished today would read low. */
+        val accumulates: Boolean = false,
     )
 
     data class Alert(
@@ -86,24 +88,27 @@ object Trends {
             "You're going to bed earlier than usual."),
         Spec("steps", "Steps", true, 0.15, true, Unit.COUNT, { d -> d.raw.steps.takeIf { it > 0 } },
             "You're moving less than usual. A daily walk is the easiest way to win it back.",
-            "You're moving more than usual."),
+            "You're moving more than usual.", accumulates = true),
         Spec("strain", "Strain", null, 1.5, false, Unit.POINTS, { it.strain.takeIf { s -> s > 0 } },
             "Your training load has dropped. Fine for a planned rest block; otherwise there's room to push.",
-            "Your training load is up. Watch Recovery so it doesn't slide."),
+            "Your training load is up. Watch Recovery so it doesn't slide.", accumulates = true),
         Spec("stress", "Daytime stress", false, 0.25, false, Unit.POINTS, ::daytimeStress,
             "Your days are running more stressed than usual. Short walks and breathing breaks bring it down.",
-            "Your days are calmer than usual."),
+            "Your days are calmer than usual.", accumulates = true),
     )
 
-    /** Alerts as of [days].last(), strongest first. */
-    fun detect(days: List<DayScores>, limit: Int = 3): List<Alert> {
+    /**
+     * Alerts as of [days].last(), strongest first. Pass [lastDayInProgress] when the last day is
+     * today, so metrics that build up over the day skip it instead of reading low.
+     */
+    fun detect(days: List<DayScores>, limit: Int = 3, lastDayInProgress: Boolean = false): List<Alert> {
         if (days.size < RECENT + MIN_PRIOR) return emptyList()
         val window = days.takeLast(RECENT + PRIOR)
-        return specs.mapNotNull { sp -> check(sp, window) }.sortedByDescending { abs(it.effect) }.take(limit)
+        return specs.mapNotNull { sp -> check(sp, window, lastDayInProgress) }.sortedByDescending { abs(it.effect) }.take(limit)
     }
 
-    private fun check(sp: Spec, window: List<DayScores>): Alert? {
-        val series = window.map(sp.value)
+    private fun check(sp: Spec, window: List<DayScores>, lastDayInProgress: Boolean): Alert? {
+        val series = window.map(sp.value).let { if (sp.accumulates && lastDayInProgress) it.dropLast(1) + null else it }
         val recent = series.takeLast(RECENT).filterNotNull()
         val prior = series.dropLast(RECENT).filterNotNull()
         if (recent.size < MIN_RECENT || prior.size < MIN_PRIOR) return null
@@ -179,17 +184,21 @@ object Coach {
         }
     }
 
-    data class Summary(val inTarget: Double, val inCount: Int, val over: Double, val overCount: Int)
+    data class Group(val average: Double, val count: Int)
 
-    /** Next-morning recovery after days in the target range vs days over it. Needs 3 of each. */
-    fun summary(days: List<DayScores>): Summary? {
-        val inT = mutableListOf<Double>(); val over = mutableListOf<Double>()
+    /**
+     * Next-morning recovery after days under, in and over the strain target. Groups with fewer
+     * than 3 days are left out; null unless at least two groups remain to compare.
+     */
+    fun summary(days: List<DayScores>): Map<Followed, Group>? {
+        val by = mutableMapOf<Followed, MutableList<Double>>()
         for (i in 0 until days.size - 1) {
             val next = days[i + 1].recovery ?: continue
-            when (followed(days[i])) { Followed.IN -> inT += next; Followed.OVER -> over += next; else -> {} }
+            val f = followed(days[i]) ?: continue
+            by.getOrPut(f) { mutableListOf() } += next
         }
-        if (inT.size < 3 || over.size < 3) return null
-        return Summary(inT.average(), inT.size, over.average(), over.size)
+        val groups = by.filterValues { it.size >= 3 }.mapValues { (_, v) -> Group(v.average(), v.size) }
+        return groups.takeIf { it.size >= 2 }
     }
 
     data class EffortImpact(val hard: Double, val hardCount: Int, val easy: Double, val easyCount: Int)

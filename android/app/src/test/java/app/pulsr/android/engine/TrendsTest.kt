@@ -56,6 +56,11 @@ class TrendsTest {
         assertEquals(0.75, Trends.bedtimeHour(day(0, 45), java.time.ZoneOffset.UTC)!!, 1e-9)
     }
 
+    @Test fun unfinishedTodayDoesNotDragStepsDown() {
+        val list = (0 until 44).map { i -> DayScores(RawDay(first.plusDays(i.toLong()), steps = if (i == 43) 400.0 else noisy(i, 60.0) * 150)) }
+        assertTrue(Trends.detect(list, lastDayInProgress = true).none { it.spec.key == "steps" })
+    }
+
     // Coach
 
     private fun scored(recovery: Double, strain: Double, date: LocalDate) = DayScores(RawDay(date), recovery = recovery, strain = strain)
@@ -78,8 +83,9 @@ class TrendsTest {
             d.copy(strain = if (i % 2 == 0) (t.start + t.endInclusive) / 2 else t.endInclusive + 3)
         }
         val s = Coach.summary(list)!!
-        assertEquals(70.0, s.inTarget, 1e-9)
-        assertEquals(40.0, s.over, 1e-9)
+        assertEquals(70.0, s[Coach.Followed.IN]!!.average, 1e-9)
+        assertEquals(40.0, s[Coach.Followed.OVER]!!.average, 1e-9)
+        assertNull(s[Coach.Followed.UNDER])
     }
 
     @Test fun effortImpactSplitsByRpe() {

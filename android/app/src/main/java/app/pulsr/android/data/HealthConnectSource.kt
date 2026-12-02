@@ -39,7 +39,20 @@ class HealthConnectSource(context: Context, private val zone: ZoneId = ZoneId.sy
         /** Record types where you can pick which app's data Pulsr uses. Steps and calories follow Health Connect's own app priority. */
         val choosable = setOf("HeartRate", "HeartRateVariabilityRmssd", "RestingHeartRate", "RespiratoryRate", "OxygenSaturation", "SleepSession", "ExerciseSession")
 
-        fun key(type: KClass<out Record>) = type.simpleName?.removeSuffix("Record") ?: "?"
+        /** Stable names (class names are renamed by R8 in release builds, so they can't be used). */
+        fun key(type: KClass<out Record>): String = when (type) {
+            HeartRateRecord::class -> "HeartRate"
+            HeartRateVariabilityRmssdRecord::class -> "HeartRateVariabilityRmssd"
+            RestingHeartRateRecord::class -> "RestingHeartRate"
+            RespiratoryRateRecord::class -> "RespiratoryRate"
+            OxygenSaturationRecord::class -> "OxygenSaturation"
+            SleepSessionRecord::class -> "SleepSession"
+            StepsRecord::class -> "Steps"
+            ActiveCaloriesBurnedRecord::class -> "ActiveCaloriesBurned"
+            ExerciseSessionRecord::class -> "ExerciseSession"
+            Vo2MaxRecord::class -> "Vo2Max"
+            else -> "Other"
+        }
     }
 
     /** One app's contribution to one record type. */
