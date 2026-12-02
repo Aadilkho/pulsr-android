@@ -17,6 +17,8 @@
 
     <!-- Only for the opt-in weather background (Open-Meteo). Health data never leaves the phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- City-level location for the weather background; rounded to ~1 km before it is sent. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />

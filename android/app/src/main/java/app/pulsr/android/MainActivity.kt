@@ -78,6 +78,12 @@ fun PulsrApp(vm: PulsrViewModel) {
     val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
     val permissionLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { vm.refresh() }
 
+    // Weather background: ask for location once; without it the weather shows Cape Town.
+    val locationLauncher = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { vm.locationAnswered() }
+    LaunchedEffect(s.onboarded, s.weatherMode) {
+        if (s.onboarded && vm.shouldAskLocation) locationLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
     LifecycleResumeEffect(Unit) {
         vm.refreshIfStale()
         onPauseOrDispose { }
@@ -165,7 +171,10 @@ fun PulsrApp(vm: PulsrViewModel) {
             composable("bodyAge") { BodyAgeScreen(s, back) }
             composable("data") { DataScreen(s, back, activity::openHealthConnect, vm::reloadAll, vm::setSourcePref) }
             composable("coach") { CoachArchiveScreen(s, back) }
-            composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays, vm::setTheme, vm::setWeatherCity) }
+            composable("settings") { SettingsScreen(s, back, vm::updateProfile, vm::setHistoryDays, vm::setTheme, vm::setWeatherCity) { m ->
+                vm.setWeatherMode(m)
+                if (m == app.pulsr.android.data.WeatherMode.LOCATION && !app.pulsr.android.data.PhoneLocation.granted(activity)) locationLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            } }
         }
     }
 }

@@ -42,6 +42,7 @@ data class UiState(
     val sourcePrefs: Map<String, String> = emptyMap(),
     val reflections: Map<String, Reflection> = emptyMap(),
     val weatherPlace: WeatherPlace? = null,
+    val weatherMode: WeatherMode = WeatherMode.OFF,
     val weather: Weather? = null,
     val weatherError: String? = null,
 ) {
@@ -74,6 +75,7 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
             sourcePrefs = profiles.sourcePrefs,
             reflections = reflectionStore.all(),
             weatherPlace = profiles.weather,
+            weatherMode = profiles.weatherMode,
         )
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -111,30 +113,54 @@ class PulsrViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-fetches the current weather when it is switched on and older than 30 minutes. */
     fun refreshWeather(force: Boolean = false) {
-        val place = _state.value.weatherPlace ?: return
+        val mode = _state.value.weatherMode
+        if (mode == WeatherMode.OFF) return
         val w = _state.value.weather
         if (!force && w != null && System.currentTimeMillis() - w.fetchedAt < 30 * 60_000) return
         viewModelScope.launch {
+            val place = if (mode == WeatherMode.LOCATION) locationPlace() else _state.value.weatherPlace ?: return@launch
             runCatching { withContext(Dispatchers.IO) { WeatherClient.current(place) } }
                 .onSuccess { cur -> _state.update { it.copy(weather = cur, weatherError = null) } }
                 .onFailure { e -> Log.w("Pulsr", "weather failed", e); _state.update { it.copy(weatherError = "Couldn't reach the weather service.") } }
         }
     }
 
-    /** Looks up [city] and switches the weather background on; blank switches it off. */
+    /**
+     * The phone's coarse location, rounded to about 1 km before it leaves the phone. Falls back to
+     * Cape Town when permission is refused or no fix is available.
+     */
+    private suspend fun locationPlace(): WeatherPlace = withContext(Dispatchers.IO) {
+        val ctx = getApplication<Application>()
+        val loc = runCatching { PhoneLocation.current(ctx) }.getOrNull()
+        if (loc == null) WeatherPlace.CAPE_TOWN
+        else WeatherPlace(PhoneLocation.townName(ctx, loc) ?: "Your area", Math.round(loc.latitude * 100) / 100.0, Math.round(loc.longitude * 100) / 100.0)
+    }
+
+    val shouldAskLocation: Boolean get() = _state.value.weatherMode == WeatherMode.LOCATION && !profiles.askedLocation && !PhoneLocation.granted(getApplication())
+
+    /** After the permission dialog: with or without access, show the weather (Cape Town without). */
+    fun locationAnswered() {
+        profiles.askedLocation = true
+        refreshWeather(force = true)
+    }
+
+    fun setWeatherMode(m: WeatherMode) {
+        profiles.weatherMode = m
+        _state.update { it.copy(weatherMode = m, weather = null, weatherError = null) }
+        refreshWeather(force = true)
+    }
+
+    /** Looks up [city] and uses it for the weather background. */
     fun setWeatherCity(city: String) {
-        if (city.isBlank()) {
-            profiles.weather = null
-            _state.update { it.copy(weatherPlace = null, weather = null, weatherError = null) }
-            return
-        }
+        if (city.isBlank()) return
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { WeatherClient.geocode(city) } }
                 .onSuccess { place ->
                     if (place == null) _state.update { it.copy(weatherError = "No place called \"$city\" found.") }
                     else {
                         profiles.weather = place
-                        _state.update { it.copy(weatherPlace = place, weatherError = null) }
+                        profiles.weatherMode = WeatherMode.CITY
+                        _state.update { it.copy(weatherPlace = place, weatherMode = WeatherMode.CITY, weatherError = null) }
                         refreshWeather(force = true)
                     }
                 }

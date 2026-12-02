@@ -50,6 +50,16 @@ class ProfileStore(context: Context) {
         get() = JSONObject(prefs.getString("sourcePrefs", "{}") ?: "{}").let { o -> o.keys().asSequence().associateWith { o.getString(it) } }
         set(v) = prefs.edit().putString("sourcePrefs", JSONObject(v.filterValues { it.isNotEmpty() }).toString()).apply()
 
+    var weatherMode: WeatherMode
+        get() = runCatching { WeatherMode.valueOf(prefs.getString("weatherMode", null) ?: "") }.getOrNull()
+            ?: if (prefs.contains("weatherPlace")) WeatherMode.CITY else WeatherMode.LOCATION
+        set(v) = prefs.edit().putString("weatherMode", v.name).apply()
+
+    /** True once Pulsr has shown the location permission dialog, so it asks only once by itself. */
+    var askedLocation: Boolean
+        get() = prefs.getBoolean("askedLocation", false)
+        set(v) = prefs.edit().putBoolean("askedLocation", v).apply()
+
     /** Opt-in weather background. Only the place name (to look it up) and its coordinates go to Open-Meteo. */
     var weather: WeatherPlace?
         get() = prefs.getString("weatherPlace", null)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let {
@@ -61,7 +71,15 @@ class ProfileStore(context: Context) {
         }.apply()
 }
 
-data class WeatherPlace(val name: String, val lat: Double, val lon: Double)
+data class WeatherPlace(val name: String, val lat: Double, val lon: Double) {
+    companion object {
+        /** Used when location is refused or unavailable. */
+        val CAPE_TOWN = WeatherPlace("Cape Town, South Africa", -33.92, 18.42)
+    }
+}
+
+/** Where the weather background gets its place from. */
+enum class WeatherMode(val title: String) { OFF("Off"), LOCATION("My location"), CITY("City") }
 
 /** How a workout felt: effort 1–10 (RPE) and a free-text note. */
 data class Reflection(val rpe: Int?, val note: String)

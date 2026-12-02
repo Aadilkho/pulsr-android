@@ -123,7 +123,7 @@ fun JournalInsightsScreen(s: UiState, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit, onHistory: (Int) -> Unit, onTheme: (ThemeMode) -> Unit, onWeather: (String) -> Unit) {
+fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit, onHistory: (Int) -> Unit, onTheme: (ThemeMode) -> Unit, onWeather: (String) -> Unit, onWeatherMode: (app.pulsr.android.data.WeatherMode) -> Unit) {
     var p by remember(s.profile) { mutableStateOf(s.profile) }
     DetailScaffold("Settings", P.green, onBack = { onSave(p); onBack() }) {
         GlassCard {
@@ -151,21 +151,22 @@ fun SettingsScreen(s: UiState, onBack: () -> Unit, onSave: (UserProfile) -> Unit
         GlassCard {
             Eyebrow("Weather background")
             Spacer(Modifier.height(4.dp))
-            Secondary("Home shows the sky outside: sun, clouds, rain or snow. Off by default. When on, Pulsr sends only this place name (once) and its rounded coordinates to Open-Meteo, a free weather service. No health data leaves the phone.", size = 12.sp)
-            var city by remember(s.weatherPlace) { mutableStateOf(s.weatherPlace?.name ?: "") }
-            OutlinedTextField(
-                city, { city = it }, label = { Text("City (blank = off)") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = P.green, unfocusedBorderColor = P.glassBorder, focusedLabelColor = P.green),
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Secondary(
-                    s.weatherError ?: s.weather?.let { "${it.place}: ${it.sky.title}, ${it.temperatureC.roundToInt()}°" } ?: if (s.weatherPlace != null) "Fetching…" else "Off",
-                    size = 12.sp, color = if (s.weatherError != null) P.hurts else P.secondary, modifier = Modifier.weight(1f),
+            Secondary("Home shows the sky outside: sun, clouds, rain or snow. Pulsr sends only rounded coordinates (about 1 km) to Open-Meteo, a free weather service. No health data leaves the phone. Without location access it shows Cape Town.", size = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Segmented(app.pulsr.android.data.WeatherMode.entries.map { it.title to it.ordinal }, s.weatherMode.ordinal) { onWeatherMode(app.pulsr.android.data.WeatherMode.entries[it]) }
+            if (s.weatherMode == app.pulsr.android.data.WeatherMode.CITY) {
+                var city by remember(s.weatherPlace) { mutableStateOf(s.weatherPlace?.name ?: "") }
+                OutlinedTextField(
+                    city, { city = it }, label = { Text("City") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = P.green, unfocusedBorderColor = P.glassBorder, focusedLabelColor = P.green),
                 )
-                if (s.weatherPlace != null) TextButton(onClick = { city = ""; onWeather("") }) { Text("TURN OFF", color = P.hurts, fontWeight = FontWeight.Bold) }
-                TextButton(onClick = { onWeather(city) }) { Text("SAVE", color = P.green, fontWeight = FontWeight.Bold) }
+                TextButton(onClick = { onWeather(city) }) { Text("SAVE CITY", color = P.green, fontWeight = FontWeight.Bold) }
             }
+            if (s.weatherMode != app.pulsr.android.data.WeatherMode.OFF) Secondary(
+                s.weatherError ?: s.weather?.let { "${it.place}: ${it.sky.title}, ${it.temperatureC.roundToInt()}°" } ?: "Fetching…",
+                size = 12.sp, color = if (s.weatherError != null) P.hurts else P.secondary, modifier = Modifier.padding(top = 8.dp),
+            )
         }
         GlassCard {
             Eyebrow("History to load")
