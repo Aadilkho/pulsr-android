@@ -67,6 +67,7 @@ fun TodayScreen(
                         Monitors(d, onOpen)
                         SectionHeader("My Day")
                         StrainCoach(d) { onOpen("strain") }
+                        TrainingLoadCard(s) { onOpen("load") }
                         Activities(d, onOpen)
                         if (s.isToday) Tonight(s, d) { onOpen("sleep") }
                         SectionHeader("Key Statistics", "vs 30-day avg")
